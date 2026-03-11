@@ -1,0 +1,260 @@
+import { Component, OnInit, OnDestroy, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Router, ActivatedRoute } from '@angular/router';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
+import { HttpClient } from '@angular/common/http';
+import { forkJoin, of, Subscription } from 'rxjs';
+import { catchError, map, switchMap } from 'rxjs/operators';
+import { environment } from '../../../environments/environment';
+import { StudentAuthService } from '../../core/services/student-auth.service';
+import { Lesson, Assignment } from '../../core/models/models';
+
+interface AssignmentWithStatus extends Assignment {
+  status: 'done' | 'in_progress' | 'not_started';
+  score?: number | null;
+  max_score?: number;
+  percentage?: number | null;
+}
+
+@Component({
+  selector: 'app-student-lesson',
+  standalone: true,
+  imports: [CommonModule, TranslatePipe],
+  template: `
+    <main class="page">
+      <header class="page-header">
+        <button class="back-btn" (click)="goBack()">{{ 'STUDENT.BACK' | translate }}</button>
+        <div class="header-title">
+          <h1>{{ lesson()?.title || ('STUDENT.LESSON.DEFAULT_TITLE' | translate) }}</h1>
+          @if (lesson()?.description) { <p>{{ lesson()!.description }}</p> }
+        </div>
+        <div class="avatar">{{ initials() }}</div>
+      </header>
+
+      <div class="content">
+        @if (loading()) {
+          <div class="loading"><div class="spinner"></div><p>{{ 'STUDENT.LOADING' | translate }}</p></div>
+        } @else {
+
+          @if (children().length > 0) {
+            <div class="section-title">{{ 'STUDENT.LESSON.STAGES_SECTION' | translate }}</div>
+            <div class="items-list">
+              @for (child of children(); track child.id; let i = $index) {
+                <div class="item-card" (click)="openLesson(child.id)">
+                  <div class="item-num">{{ i + 1 }}</div>
+                  <div class="item-body">
+                    <h3>{{ child.title }}</h3>
+                    <span class="meta-text">{{ child.assignments_count }} {{ 'STUDENT.LESSON.TASK_UNIT' | translate }}</span>
+                  </div>
+                  <span class="item-arrow">→</span>
+                </div>
+              }
+            </div>
+          }
+
+          @if (assignments().length > 0) {
+            <div class="section-title" [style.margin-top]="children().length > 0 ? '28px' : '0'">
+              {{ 'STUDENT.LESSON.TASKS_SECTION' | translate }}
+              <span class="done-count">{{ doneCount() }}/{{ assignments().length }} {{ 'STUDENT.LESSON.DONE_SUFFIX' | translate }}</span>
+            </div>
+            <div class="items-list">
+              @for (asgn of assignments(); track asgn.id; let i = $index) {
+                <div class="item-card asgn" [class.done]="asgn.status === 'done'" [class.in-progress]="asgn.status === 'in_progress'"
+                     (click)="openAssignment(asgn)">
+                  <div class="item-num" [class.done-num]="asgn.status === 'done'">
+                    @if (asgn.status === 'done') { ✓ } @else { {{ i + 1 }} }
+                  </div>
+                  <div class="item-body">
+                    <div class="asgn-top">
+                      <h3>{{ asgn.title }}</h3>
+                      <span class="status-badge" [class]="'status-' + asgn.status">
+                        {{ statusLabel(asgn.status) }}
+                      </span>
+                    </div>
+                    <div class="asgn-meta">
+                      @if (asgn.total_points > 0) {
+                        <span>🏆
+                          @if (asgn.status === 'done' && asgn.score != null) {
+                            {{ asgn.score }}/{{ asgn.max_score }} {{ 'STUDENT.LESSON.POINTS_UNIT' | translate }}
+                          } @else {
+                            {{ asgn.total_points }} {{ 'STUDENT.LESSON.POINTS_UNIT' | translate }}
+                          }
+                        </span>
+                      }
+                      @if (asgn.time_limit) { <span>⏱️ {{ asgn.time_limit }} min</span> }
+                      <span class="type-badge">{{ asgn.assignment_type?.name }}</span>
+                    </div>
+                    @if (asgn.status === 'done' && asgn.total_points > 0 && asgn.percentage != null) {
+                      <div class="score-bar">
+                        <div class="score-fill" [style.width.%]="asgn.percentage"
+                             [class.good]="asgn.percentage >= 60"></div>
+                        <span class="score-pct">{{ asgn.percentage | number:'1.0-0' }}%</span>
+                      </div>
+                    }
+                  </div>
+                  <button class="btn-start" [class.btn-redo]="asgn.status === 'done'">
+                    {{ btnLabel(asgn.status) }}
+                  </button>
+                </div>
+              }
+            </div>
+          }
+
+          @if (children().length === 0 && assignments().length === 0) {
+            <div class="empty"><p>{{ 'STUDENT.LESSON.EMPTY' | translate }}</p></div>
+          }
+        }
+      </div>
+    </main>
+  `,
+  styles: [`
+    :host { display: flex; flex-direction: column; flex: 1; overflow: hidden; background: #f1f5f9; }
+    .page { display: flex; flex-direction: column; flex: 1; overflow: hidden; font-family: 'Inter', sans-serif; }
+    .page-header { display: flex; align-items: center; gap: 16px; padding: 20px 30px; background: white; border-bottom: 1px solid #e2e8f0; }
+    .back-btn { background: none; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 14px; cursor: pointer; font-size: 13px; color: #64748b; white-space: nowrap; }
+    .back-btn:hover { background: #f8fafc; }
+    .header-title { flex: 1; }
+    .header-title h1 { font-size: 18px; font-weight: 700; color: #1e293b; margin: 0; }
+    .header-title p { font-size: 12px; color: #64748b; margin: 4px 0 0; }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 14px; flex-shrink: 0; }
+    .content { flex: 1; overflow-y: auto; padding: 24px; }
+    .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 80px; gap: 16px; color: #64748b; }
+    .spinner { width: 40px; height: 40px; border: 3px solid #e2e8f0; border-top-color: #6366f1; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .section-title { font-size: 12px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px; }
+    .done-count { font-size: 12px; font-weight: 600; color: #10b981; background: #d1fae5; padding: 2px 10px; border-radius: 20px; letter-spacing: 0; text-transform: none; }
+    .items-list { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+    .item-card { background: white; border-radius: 14px; padding: 16px 20px; display: flex; align-items: center; gap: 14px; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; border: 2px solid transparent; }
+    .item-card:hover { transform: translateX(4px); box-shadow: 0 4px 14px rgba(99,102,241,0.1); }
+    .item-card.done { border-color: #bbf7d0; background: #f0fdf4; }
+    .item-card.in-progress { border-color: #fde68a; background: #fffbeb; }
+    .item-num { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
+    .done-num { background: linear-gradient(135deg, #10b981, #059669) !important; }
+    .item-body { flex: 1; min-width: 0; }
+    .item-body h3 { font-size: 14px; font-weight: 600; color: #1e293b; margin: 0 0 4px; }
+    .meta-text { font-size: 12px; color: #64748b; }
+    .item-arrow { font-size: 18px; color: #6366f1; }
+    .asgn-top { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+    .asgn-top h3 { margin: 0; flex: 1; }
+    .status-badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 20px; white-space: nowrap; }
+    .status-done { background: #d1fae5; color: #065f46; }
+    .status-in_progress { background: #fef3c7; color: #92400e; }
+    .status-not_started { background: #e2e8f0; color: #64748b; }
+    .asgn-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .asgn-meta span { font-size: 12px; color: #64748b; }
+    .type-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; background: #e0e7ff; color: #4338ca; }
+    .score-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .score-bar > div:first-child { flex: 1; height: 4px; background: #e2e8f0; border-radius: 2px; overflow: hidden; }
+    .score-fill { height: 100%; background: #dc2626; border-radius: 2px; transition: width 0.4s; }
+    .score-fill.good { background: #10b981; }
+    .score-pct { font-size: 11px; font-weight: 600; color: #64748b; white-space: nowrap; }
+    .btn-start { padding: 8px 16px; border-radius: 10px; border: none; flex-shrink: 0; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .btn-redo { background: #e2e8f0 !important; color: #64748b !important; }
+    .empty { text-align: center; padding: 80px; color: #64748b; }
+  `]
+})
+export class StudentLessonComponent implements OnInit, OnDestroy {
+  private http = inject(HttpClient);
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  auth = inject(StudentAuthService);
+  private tr = inject(TranslationService);
+
+  loading = signal(true);
+  lesson = signal<Lesson | null>(null);
+  children = signal<Lesson[]>([]);
+  assignments = signal<AssignmentWithStatus[]>([]);
+
+  private sub!: Subscription;
+
+  initials() {
+    return (this.auth.student()?.full_name || 'S')
+      .split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2);
+  }
+
+  doneCount() {
+    return this.assignments().filter(a => a.status === 'done').length;
+  }
+
+  statusLabel(status: string): string {
+    if (status === 'done') return this.tr.translate('STUDENT.LESSON.STATUS_DONE');
+    if (status === 'in_progress') return this.tr.translate('STUDENT.LESSON.STATUS_IN_PROGRESS');
+    return this.tr.translate('STUDENT.LESSON.STATUS_NOT_STARTED');
+  }
+
+  btnLabel(status: string): string {
+    if (status === 'done') return this.tr.translate('STUDENT.LESSON.BTN_VIEW');
+    if (status === 'in_progress') return this.tr.translate('STUDENT.LESSON.BTN_CONTINUE');
+    return this.tr.translate('STUDENT.LESSON.BTN_START');
+  }
+
+  ngOnInit() {
+    const studentId = this.auth.student()?.id;
+    const base = environment.apiUrl;
+
+    // paramMap observable — URL o'zgarganda avtomatik qayta yuklaydi
+    this.sub = this.route.paramMap.pipe(
+      switchMap(params => {
+        const lessonId = params.get('lessonId') || '';
+        this.loading.set(true);
+
+        const lesson$ = this.http.get<Lesson>(`${base}/lessons/${lessonId}/`).pipe(catchError(() => of(null)));
+        const children$ = this.http.get<any>(`${base}/lessons/?parent_id=${lessonId}`).pipe(
+          map(r => (Array.isArray(r) ? r : r.results || []) as Lesson[]),
+          catchError(() => of([] as Lesson[]))
+        );
+        const assignments$ = this.http.get<any>(`${base}/assignments/?lesson_id=${lessonId}`).pipe(
+          map(r => (Array.isArray(r) ? r : r.results || []) as Assignment[]),
+          catchError(() => of([] as Assignment[]))
+        );
+        const attempts$ = studentId
+          ? this.http.get<any>(`${base}/attempts/?student_id=${studentId}`).pipe(
+              map(r => (Array.isArray(r) ? r : r.results || []) as any[]),
+              catchError(() => of([] as any[]))
+            )
+          : of([] as any[]);
+
+        return forkJoin({ lesson: lesson$, children: children$, assignments: assignments$, attempts: attempts$ });
+      })
+    ).subscribe(({ lesson, children, assignments, attempts }) => {
+      this.lesson.set(lesson);
+      this.children.set(
+        children.filter(c => c.is_published).sort((a, b) => a.order_index - b.order_index)
+      );
+
+      const attemptsMap = new Map<string, any>();
+      attempts.forEach((at: any) => {
+        const existing = attemptsMap.get(at.assignment);
+        if (!existing || (at.submitted_at && !existing.submitted_at)) {
+          attemptsMap.set(at.assignment, at);
+        }
+      });
+
+      const withStatus: AssignmentWithStatus[] = assignments
+        .filter(a => a.is_published)
+        .sort((a, b) => a.order_index - b.order_index)
+        .map(a => {
+          const at = attemptsMap.get(a.id);
+          let status: 'done' | 'in_progress' | 'not_started' = 'not_started';
+          if (at?.submitted_at) status = 'done';
+          else if (at) status = 'in_progress';
+          return {
+            ...a,
+            status,
+            score: at?.score ?? null,
+            max_score: at?.max_score,
+            percentage: at?.percentage ? Number(at.percentage) : null,
+          };
+        });
+      this.assignments.set(withStatus);
+      this.loading.set(false);
+    });
+  }
+
+  ngOnDestroy() { this.sub?.unsubscribe(); }
+
+  openLesson(id: string) { this.router.navigate(['/student/lessons', id]); }
+  openAssignment(asgn: AssignmentWithStatus) { this.router.navigate(['/student/assignments', asgn.id]); }
+  goBack() { history.back(); }
+}
