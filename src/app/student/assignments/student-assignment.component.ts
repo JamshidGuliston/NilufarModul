@@ -9,7 +9,8 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { catchError, of, forkJoin } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { StudentAuthService } from '../../core/services/student-auth.service';
-import { AssignmentDetail, AssignmentPartDetail, Question, AssignmentAttempt, QuestionAnswer } from '../../core/models/models';
+import { DiscussionService } from '../../core/services/discussion.service';
+import { AssignmentDetail, AssignmentPartDetail, Question, AssignmentAttempt, QuestionAnswer, DiscussionMessage } from '../../core/models/models';
 
 type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
 
@@ -76,6 +77,61 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                       <div class="part-instructions" [innerHTML]="safe(part.instructions)"></div>
                     }
                   </div>
+                  @if (isMatchingPart(part)) {
+                    <div class="match-block">
+                      <p class="match-hint">O'ng tomondagi ta'rifni suring yoki bosing, so'ng mos so'z tagidagi joyga tashlang</p>
+                      <div class="match-cols">
+                        <div class="match-left-col">
+                          <div class="match-col-label">So'zlar</div>
+                          @for (q of sortedPartQuestions(part); track q.id; let qi = $index) {
+                            <div class="match-term-wrap">
+                              <div class="match-term">
+                                <span class="match-term-num">{{ qi + 1 }}</span>
+                                <div class="match-term-text" [innerHTML]="safe(q.question_text)"></div>
+                              </div>
+                              <div class="match-drop-zone"
+                                [class.match-dz-active]="matchDragOverTerm() === q.id"
+                                [class.match-dz-filled]="getMatchedDef(q.id) != null"
+                                [class.match-dz-ready]="matchSelectedDef() != null && getMatchedDef(q.id) == null"
+                                (dragover)="onMatchDragOver($event, q.id)"
+                                (dragleave)="onMatchDragLeave(q.id)"
+                                (drop)="onMatchDrop($event, q.id, part)"
+                                (click)="onMatchDropZoneClick(q.id, part)">
+                                @if (getMatchedDef(q.id)) {
+                                  <div class="match-placed-def">
+                                    <span class="match-placed-text">{{ getMatchedDef(q.id) }}</span>
+                                    <button class="match-remove-btn" (click)="removeMatchedDef(q.id, $event, part)">×</button>
+                                  </div>
+                                } @else {
+                                  <span class="match-dz-placeholder">
+                                    {{ matchSelectedDef() ? '👆 Bu yerga bosing' : '↓ Ta\'rifni suring' }}
+                                  </span>
+                                }
+                              </div>
+                            </div>
+                          }
+                        </div>
+                        <div class="match-right-col">
+                          <div class="match-col-label">Ta'riflar</div>
+                          @for (def of getMatchPool(part); track def) {
+                            @if (getDefOwner(def, part) == null) {
+                              <div class="match-def"
+                                draggable="true"
+                                [class.match-def-dragging]="matchDraggedDef() === def"
+                                [class.match-def-selected]="matchSelectedDef() === def"
+                                (dragstart)="onMatchDragStart(def)"
+                                (dragend)="onMatchDragEnd()"
+                                (click)="onMatchDefClick(def)">
+                                {{ def }}
+                              </div>
+                            } @else {
+                              <div class="match-def-ghost"></div>
+                            }
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  } @else {
                   @for (q of sortedPartQuestions(part); track q.id; let qi = $index) {
                     <div class="question-card" [class.answered]="isAnswered(q.id)">
                       <div class="q-header">
@@ -352,6 +408,42 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                             </div>
                           }
 
+                          @case ('discussion') {
+                            <div class="disc-chat">
+                              @if (discIsLoading(q.id)) {
+                                <div class="disc-loading"><div class="spinner-sm"></div></div>
+                              } @else {
+                                <div class="disc-msgs-scroll" [id]="'disc-'+q.id">
+                                  @if (discGetMessages(q.id).length === 0) {
+                                    <div class="disc-empty-msg">Hali xabar yo'q. Birinchi bo'lib fikr bildiring!</div>
+                                  }
+                                  @for (msg of discGetMessages(q.id); track msg.id) {
+                                    <div class="disc-row" [class.disc-row-mine]="msg.student === currentStudentId()" [class.disc-row-teacher]="msg.sender_type === 'teacher'">
+                                      <div class="disc-avatar-sm">{{ msg.sender_type === 'teacher' ? 'T' : msg.student_name[0] }}</div>
+                                      <div class="disc-msg-wrap">
+                                        <span class="disc-sender-name">{{ msg.sender_type === 'teacher' ? "O'qituvchi" : msg.student_name }}</span>
+                                        <div class="disc-bubble" [class.disc-mine]="msg.student === currentStudentId()" [class.disc-teacher-bubble]="msg.sender_type === 'teacher'">{{ msg.message }}</div>
+                                        <span class="disc-time">{{ fmtDiscTime(msg.created_at) }}</span>
+                                      </div>
+                                    </div>
+                                  }
+                                </div>
+                                <div class="disc-input-area">
+                                  <textarea class="disc-textarea" rows="2"
+                                    [value]="discGetText(q.id)"
+                                    (input)="onDiscInput(q.id, $event)"
+                                    placeholder="Fikringizni yozing... (Ctrl+Enter yuborish)"
+                                    (keydown.ctrl.enter)="sendDiscMsg(q.id)">
+                                  </textarea>
+                                  <button class="disc-send" (click)="sendDiscMsg(q.id)"
+                                    [disabled]="discIsSending(q.id) || !discGetText(q.id).trim()">
+                                    {{ discIsSending(q.id) ? '...' : '→' }}
+                                  </button>
+                                </div>
+                              }
+                            </div>
+                          }
+
                           @default {
                             <div class="field-hint-box">
                               <textarea class="text-answer" rows="3"
@@ -364,6 +456,7 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                         }
                       </div>
                     </div>
+                  }
                   }
                 </div>
               }
@@ -446,6 +539,40 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                               (click)="saveAnswer(q.id, {read: true})">
                               {{ isAnswered(q.id) ? "✓ O'qildi" : "O'qib bo'ldim" }}
                             </button>
+                          </div>
+                        } @else if (getTypeName(q, null) === 'discussion') {
+                          <div class="disc-chat">
+                            @if (discIsLoading(q.id)) {
+                              <div class="disc-loading"><div class="spinner-sm"></div></div>
+                            } @else {
+                              <div class="disc-msgs-scroll" [id]="'disc-'+q.id">
+                                @if (discGetMessages(q.id).length === 0) {
+                                  <div class="disc-empty-msg">Hali xabar yo'q. Birinchi bo'lib fikr bildiring!</div>
+                                }
+                                @for (msg of discGetMessages(q.id); track msg.id) {
+                                  <div class="disc-row" [class.disc-row-mine]="msg.student === currentStudentId()" [class.disc-row-teacher]="msg.sender_type === 'teacher'">
+                                    <div class="disc-avatar-sm">{{ msg.sender_type === 'teacher' ? 'T' : msg.student_name[0] }}</div>
+                                    <div class="disc-msg-wrap">
+                                      <span class="disc-sender-name">{{ msg.sender_type === 'teacher' ? "O'qituvchi" : msg.student_name }}</span>
+                                      <div class="disc-bubble" [class.disc-mine]="msg.student === currentStudentId()" [class.disc-teacher-bubble]="msg.sender_type === 'teacher'">{{ msg.message }}</div>
+                                      <span class="disc-time">{{ fmtDiscTime(msg.created_at) }}</span>
+                                    </div>
+                                  </div>
+                                }
+                              </div>
+                              <div class="disc-input-area">
+                                <textarea class="disc-textarea" rows="2"
+                                  [value]="discGetText(q.id)"
+                                  (input)="onDiscInput(q.id, $event)"
+                                  placeholder="Fikringizni yozing..."
+                                  (keydown.ctrl.enter)="sendDiscMsg(q.id)">
+                                </textarea>
+                                <button class="disc-send" (click)="sendDiscMsg(q.id)"
+                                  [disabled]="discIsSending(q.id) || !discGetText(q.id).trim()">
+                                  {{ discIsSending(q.id) ? '...' : '→' }}
+                                </button>
+                              </div>
+                            }
                           </div>
                         } @else {
                           <textarea class="text-answer" rows="4"
@@ -617,10 +744,36 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
     /* T/F */
     .tf-row { display:flex;gap:12px; }
     .tf-row .option-item { flex:1;justify-content:center;font-weight:600; }
-    /* Matching */
-    .matching-wrap { }
-    .match-hint { font-size:13px;color:#64748b;margin-bottom:10px; }
-    .match-options { display:flex;flex-direction:column;gap:8px; }
+    /* Matching drag-and-drop */
+    .match-block { }
+    .match-hint { font-size:13px;color:#64748b;margin-bottom:12px;padding:10px 14px;background:#f8fafc;border-radius:10px;border-left:3px solid #a5b4fc; }
+    .match-cols { display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start; }
+    @media(max-width:600px) { .match-cols { grid-template-columns:1fr; } }
+    .match-left-col, .match-right-col { display:flex;flex-direction:column;gap:10px; }
+    .match-col-label { font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:2px;padding:0 4px; }
+    /* Term wrap: term label + drop zone stacked */
+    .match-term-wrap { display:flex;flex-direction:column;gap:4px; }
+    .match-term { display:flex;align-items:center;gap:10px;padding:10px 14px;border:2px solid #e2e8f0;border-radius:10px 10px 0 0;background:white; }
+    .match-term-num { width:24px;height:24px;border-radius:6px;background:#e2e8f0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0; }
+    .match-term-text { flex:1;font-size:14px;color:#1e293b;line-height:1.4; }
+    /* Drop zone */
+    .match-drop-zone { min-height:46px;border:2px dashed #cbd5e1;border-top:none;border-radius:0 0 10px 10px;background:#f8fafc;display:flex;align-items:center;justify-content:center;padding:8px 12px;cursor:pointer;transition:all 0.15s; }
+    .match-drop-zone:hover { border-color:#a5b4fc;background:#f5f3ff; }
+    .match-drop-zone.match-dz-active { border-color:#6366f1;background:#ede9fe;border-style:solid; }
+    .match-drop-zone.match-dz-filled { border-style:solid;border-color:#10b981;background:#f0fdf4;cursor:default; }
+    .match-drop-zone.match-dz-ready { border-color:#6366f1;border-style:dashed;background:#f5f3ff; }
+    .match-dz-placeholder { font-size:12px;color:#94a3b8;user-select:none; }
+    /* Placed definition inside drop zone */
+    .match-placed-def { display:flex;align-items:center;gap:8px;width:100%; }
+    .match-placed-text { flex:1;font-size:14px;color:#065f46;font-weight:500;line-height:1.4; }
+    .match-remove-btn { width:22px;height:22px;border-radius:50%;border:none;background:#fee2e2;color:#dc2626;font-size:14px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;transition:background 0.15s; }
+    .match-remove-btn:hover { background:#fca5a5; }
+    /* Right-side draggable definitions */
+    .match-def { padding:12px 14px;border:2px solid #e2e8f0;border-radius:10px;cursor:grab;transition:all 0.15s;background:white;font-size:14px;color:#374151;line-height:1.4;min-height:46px;display:flex;align-items:center;user-select:none; }
+    .match-def:hover { border-color:#6366f1;background:#f5f3ff; }
+    .match-def.match-def-selected { border-color:#6366f1;background:#ede9fe;box-shadow:0 0 0 3px rgba(99,102,241,0.2); }
+    .match-def.match-def-dragging { opacity:0.4;cursor:grabbing; }
+    .match-def-ghost { min-height:46px;border:2px dashed transparent;border-radius:10px; }
     /* Fill blank */
     .fill-blank-wrap { }
     .fill-template { font-size:13px;color:#1e293b;background:#f8fafc;padding:12px;border-radius:10px;margin-bottom:12px;line-height:1.7; }
@@ -700,6 +853,50 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
     .result-status.passed { background:#d1fae5;color:#065f46; }
     .result-done-badge { font-size:16px;font-weight:600;color:#065f46;background:#d1fae5;padding:10px 28px;border-radius:20px;display:inline-block;margin:8px 0; }
     .empty { text-align:center;padding:80px;color:#64748b;display:flex;flex-direction:column;align-items:center;gap:16px; }
+    /* Result actions */
+    .result-actions { display:flex;justify-content:center;gap:12px;margin-top:24px;flex-wrap:wrap; }
+    .btn-secondary { padding:11px 28px;background:white;border:1.5px solid #6366f1;color:#6366f1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;transition:background 0.15s; }
+    .btn-secondary:hover { background:#f5f3ff; }
+    .btn-link { display:block;margin-top:16px;background:none;border:none;color:#94a3b8;font-size:13px;cursor:pointer;text-decoration:underline; }
+    /* Review */
+    .review-wrap { max-width:800px;margin:0 auto; }
+    .review-header { display:flex;align-items:center;justify-content:space-between;margin-bottom:24px; }
+    .review-header h2 { font-size:18px;font-weight:700;color:#1e293b;margin:0; }
+    .review-card { background:white;border-radius:16px;padding:20px;margin-bottom:12px;border:2px solid #e2e8f0; }
+    .review-card.rv-correct { border-color:#10b981; }
+    .review-card.rv-wrong { border-color:#f87171; }
+    .done-num { background:linear-gradient(135deg,#10b981,#059669) !important; }
+    .wrong-num { background:linear-gradient(135deg,#f87171,#ef4444) !important; }
+    .rv-badge { font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;white-space:nowrap;flex-shrink:0; }
+    .rv-ok { background:#d1fae5;color:#065f46; }
+    .rv-err { background:#fee2e2;color:#991b1b; }
+    .rv-answer-wrap { background:#f8fafc;border-radius:10px;padding:12px 14px;margin-top:12px; }
+    .rv-label { font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:600;margin-bottom:4px; }
+    .rv-answer-text { font-size:14px;color:#1e293b;white-space:pre-wrap;line-height:1.6; }
+    .rv-feedback { font-size:13px;color:#6366f1;margin-top:10px;padding:10px 14px;background:#ede9fe;border-radius:10px; }
+    /* Discussion chat */
+    .disc-chat { display:flex;flex-direction:column;gap:0;border:1.5px solid #e2e8f0;border-radius:14px;overflow:hidden; }
+    .disc-msgs-scroll { max-height:340px;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#fafbfc; }
+    .disc-empty-msg { text-align:center;color:#94a3b8;font-size:13px;padding:20px 0; }
+    .disc-loading { display:flex;align-items:center;justify-content:center;padding:24px; }
+    .spinner-sm { width:24px;height:24px;border:2.5px solid #e2e8f0;border-top-color:#6366f1;border-radius:50%;animation:spin 0.8s linear infinite; }
+    .disc-row { display:flex;gap:8px;align-items:flex-start; }
+    .disc-row-mine { flex-direction:row-reverse; }
+    .disc-row-teacher { }
+    .disc-avatar-sm { width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0; }
+    .disc-row-teacher .disc-avatar-sm { background:linear-gradient(135deg,#f59e0b,#d97706); }
+    .disc-msg-wrap { display:flex;flex-direction:column;gap:2px;max-width:70%; }
+    .disc-row-mine .disc-msg-wrap { align-items:flex-end; }
+    .disc-sender-name { font-size:11px;color:#94a3b8;font-weight:600; }
+    .disc-bubble { background:#e2e8f0;border-radius:12px 12px 12px 4px;padding:9px 13px;font-size:14px;color:#1e293b;line-height:1.5;white-space:pre-wrap;word-break:break-word; }
+    .disc-mine { background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border-radius:12px 12px 4px 12px; }
+    .disc-teacher-bubble { background:linear-gradient(135deg,#fef3c7,#fde68a);color:#92400e;border-radius:12px 12px 12px 4px; }
+    .disc-time { font-size:10px;color:#94a3b8;margin-top:2px; }
+    .disc-input-area { display:flex;gap:8px;padding:10px;border-top:1.5px solid #e2e8f0;background:white;align-items:flex-end; }
+    .disc-textarea { flex:1;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:13px;font-family:inherit;resize:none;outline:none;line-height:1.5; }
+    .disc-textarea:focus { border-color:#6366f1; }
+    .disc-send { width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;color:white;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:opacity 0.2s; }
+    .disc-send:disabled { opacity:0.4;cursor:not-allowed; }
   `]
 })
 export class StudentAssignmentComponent implements OnInit, OnDestroy {
@@ -724,6 +921,79 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
   private saveDebounces = new Map<string, any>();
   reviewLoading = signal(false);
   private reviewMap = new Map<string, QuestionAnswer>();
+
+  // ── Discussion ──────────────────────────────────────────────
+  private discService = inject(DiscussionService);
+  private discMsgMap = signal<Record<string, DiscussionMessage[]>>({});
+  private discTextMap = signal<Record<string, string>>({});
+  private discLoadingMap = signal<Record<string, boolean>>({});
+  private discSendingMap = signal<Record<string, boolean>>({});
+
+  currentStudentId() { return this.auth.student()?.id || ''; }
+  discGetMessages(qId: string): DiscussionMessage[] { return this.discMsgMap()[qId] || []; }
+  discGetText(qId: string): string { return this.discTextMap()[qId] || ''; }
+  discIsLoading(qId: string): boolean { return !!this.discLoadingMap()[qId]; }
+  discIsSending(qId: string): boolean { return !!this.discSendingMap()[qId]; }
+
+  onDiscInput(qId: string, event: Event) {
+    const val = (event.target as HTMLTextAreaElement).value;
+    this.discTextMap.update(m => ({ ...m, [qId]: val }));
+  }
+
+  private loadDiscussion(qId: string) {
+    this.discLoadingMap.update(m => ({ ...m, [qId]: true }));
+    this.discService.getByQuestion(qId)
+      .pipe(catchError(() => of([])))
+      .subscribe(msgs => {
+        this.discMsgMap.update(m => ({ ...m, [qId]: msgs }));
+        this.discLoadingMap.update(m => ({ ...m, [qId]: false }));
+        setTimeout(() => {
+          const el = document.getElementById('disc-' + qId);
+          if (el) el.scrollTop = el.scrollHeight;
+        }, 50);
+      });
+  }
+
+  sendDiscMsg(qId: string) {
+    const text = this.discGetText(qId).trim();
+    const studentId = this.auth.student()?.id;
+    if (!text || !studentId || this.discIsSending(qId)) return;
+
+    this.discSendingMap.update(m => ({ ...m, [qId]: true }));
+    this.discService.send({ question: qId, student: studentId, sender_type: 'student', message: text })
+      .subscribe({
+        next: (newMsg) => {
+          this.discMsgMap.update(m => ({ ...m, [qId]: [...(m[qId] || []), newMsg] }));
+          this.discTextMap.update(m => ({ ...m, [qId]: '' }));
+          this.discSendingMap.update(m => ({ ...m, [qId]: false }));
+          // Mark as answered on first message
+          if (!this.isAnswered(qId)) {
+            this.saveAnswer(qId, { discussion: true });
+          }
+          setTimeout(() => {
+            const el = document.getElementById('disc-' + qId);
+            if (el) el.scrollTop = el.scrollHeight;
+          }, 50);
+        },
+        error: () => this.discSendingMap.update(m => ({ ...m, [qId]: false })),
+      });
+  }
+
+  fmtDiscTime(iso: string): string {
+    const d = new Date(iso);
+    return d.toLocaleString('uz-UZ', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+  }
+
+  private loadAllDiscussions() {
+    const a = this.assignment();
+    if (!a) return;
+    const allQ: { q: Question; part: AssignmentPartDetail | null }[] = [
+      ...a.parts.flatMap(p => p.questions.map(q => ({ q, part: p }))),
+      ...a.questions.map(q => ({ q, part: null })),
+    ];
+    allQ.filter(({ q, part }) => this.getTypeName(q, part) === 'discussion')
+      .forEach(({ q }) => this.loadDiscussion(q.id));
+  }
 
   initials() {
     return (this.auth.student()?.full_name || 'S')
@@ -778,6 +1048,105 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     const distractors: string[] = q.question_data?.distractors || [];
     const pool = [q.correct_answer, ...distractors].filter(Boolean);
     return pool;
+  }
+
+  // ── Matching drag-and-drop ────────────────────────────────────
+  private matchPoolCache = new Map<string, string[]>();
+  matchDraggedDef = signal<string | null>(null);
+  matchDragOverTerm = signal<string | null>(null);
+  matchSelectedDef = signal<string | null>(null);
+
+  isMatchingPart(part: AssignmentPartDetail): boolean {
+    return part.assignment_type_detail?.name?.toLowerCase() === 'matching';
+  }
+
+  getMatchPool(part: AssignmentPartDetail): string[] {
+    if (!this.matchPoolCache.has(part.id)) {
+      const pool = new Set<string>();
+      this.sortedPartQuestions(part).forEach(q => {
+        if (q.correct_answer) pool.add(q.correct_answer);
+        (q.question_data?.distractors || []).forEach((d: string) => pool.add(d));
+      });
+      const arr = Array.from(pool).filter(Boolean);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      this.matchPoolCache.set(part.id, arr);
+    }
+    return this.matchPoolCache.get(part.id)!;
+  }
+
+  getMatchedDef(qId: string): string | null {
+    return this.getAnswer(qId)?.selected ?? null;
+  }
+
+  getDefOwner(def: string, part: AssignmentPartDetail): string | null {
+    for (const q of this.sortedPartQuestions(part)) {
+      if (this.getAnswer(q.id)?.selected === def) return q.id;
+    }
+    return null;
+  }
+
+  private assignDef(termId: string, def: string, part: AssignmentPartDetail) {
+    const prevOwner = this.getDefOwner(def, part);
+    if (prevOwner && prevOwner !== termId) {
+      this.answersMap.set(prevOwner, { selected: null });
+      this.answeredIds.update(s => { const ns = new Set(s); ns.delete(prevOwner); return ns; });
+      this.answeredCount.update(n => n - 1);
+    }
+    this.saveAnswer(termId, { selected: def });
+  }
+
+  // Drag events
+  onMatchDragStart(def: string) {
+    this.matchDraggedDef.set(def);
+    this.matchSelectedDef.set(null);
+  }
+
+  onMatchDragEnd() {
+    this.matchDraggedDef.set(null);
+    this.matchDragOverTerm.set(null);
+  }
+
+  onMatchDragOver(event: DragEvent, qId: string) {
+    event.preventDefault();
+    this.matchDragOverTerm.set(qId);
+  }
+
+  onMatchDragLeave(qId: string) {
+    if (this.matchDragOverTerm() === qId) this.matchDragOverTerm.set(null);
+  }
+
+  onMatchDrop(event: DragEvent, qId: string, part: AssignmentPartDetail) {
+    event.preventDefault();
+    const def = this.matchDraggedDef();
+    this.matchDragOverTerm.set(null);
+    this.matchDraggedDef.set(null);
+    if (!def) return;
+    this.assignDef(qId, def, part);
+  }
+
+  // Click / tap events (mobile fallback)
+  onMatchDefClick(def: string) {
+    this.matchSelectedDef.set(this.matchSelectedDef() === def ? null : def);
+  }
+
+  onMatchDropZoneClick(qId: string, part: AssignmentPartDetail) {
+    const def = this.matchSelectedDef();
+    if (!def) return;
+    this.assignDef(qId, def, part);
+    this.matchSelectedDef.set(null);
+  }
+
+  removeMatchedDef(qId: string, event: MouseEvent, part: AssignmentPartDetail) {
+    event.stopPropagation();
+    const wasAnswered = this.answersMap.has(qId) && this.getAnswer(qId)?.selected != null;
+    this.answersMap.set(qId, { selected: null });
+    if (wasAnswered) {
+      this.answeredIds.update(s => { const ns = new Set(s); ns.delete(qId); return ns; });
+      this.answeredCount.update(n => n - 1);
+    }
   }
 
   fillBlanks(q: Question): number[] {
@@ -1015,7 +1384,7 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
         }
         this.loadExistingAnswers(inProgress.id);
         this.phase.set('doing');
-        setTimeout(() => this.initAllVideoPlayers(), 300);
+        setTimeout(() => { this.initAllVideoPlayers(); this.loadAllDiscussions(); }, 300);
         return;
       }
       this.phase.set('intro');
@@ -1051,7 +1420,7 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
           this.timeLeft.set(a.time_limit * 60);
           this.startTimer();
         }
-        setTimeout(() => this.initAllVideoPlayers(), 300);
+        setTimeout(() => { this.initAllVideoPlayers(); this.loadAllDiscussions(); }, 300);
       },
       error: () => alert('Attempt yaratishda xatolik.')
     });
@@ -1157,6 +1526,9 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     this.answeredCount.set(0);
     this.answeredIds.set(new Set());
     this.reviewMap.clear();
+    this.matchPoolCache.clear();
+    this.matchDraggedDef.set(null);
+    this.matchSelectedDef.set(null);
     this.startAttempt();
   }
 
@@ -1165,7 +1537,7 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
   }
 
   reviewAnswerText(q: Question, part: AssignmentPartDetail | null): string {
-    const ans = this.answersMap.get(q.id);
+    const ans = this.reviewMap.get(q.id)?.answer_data;
     if (!ans) return '—';
     const type = this.getTypeName(q, part);
     if (type === 'multiple_choice') {

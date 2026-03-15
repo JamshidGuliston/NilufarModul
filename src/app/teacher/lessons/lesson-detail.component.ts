@@ -4,13 +4,14 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LessonService } from '../../core/services/lesson.service';
 import { AssignmentService } from '../../core/services/assignment.service';
-import { Lesson, Assignment, AssignmentType } from '../../core/models/models';
+import { Lesson, Assignment, AssignmentType, AssignmentDetail, Question } from '../../core/models/models';
 import { RichTextEditorComponent } from '../../shared/rich-text-editor.component';
+import { DiscussionChatComponent } from '../discussions/discussion-chat.component';
 
 @Component({
   selector: 'app-lesson-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RichTextEditorComponent],
+  imports: [CommonModule, FormsModule, RichTextEditorComponent, DiscussionChatComponent],
   template: `
     @if (toast()) {
       <div class="toast" [class.error]="toastError()">{{ toast() }}</div>
@@ -36,7 +37,7 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
             <div>
               <h1>{{ lesson()!.title }}</h1>
               @if (lesson()!.description) {
-                <p>{{ lesson()!.description }}</p>
+                <p [innerHTML]="lesson()!.description"></p>
               }
             </div>
           } @else if (loading()) {
@@ -74,7 +75,7 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                       <div class="item-info">
                         <span class="item-title">{{ stage.title }}</span>
                         @if (stage.description) {
-                          <span class="item-desc">{{ stage.description }}</span>
+                          <span class="item-desc">{{ stripHtml(stage.description) }}</span>
                         }
                       </div>
                     </div>
@@ -128,6 +129,9 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                         </span>
                       </div>
                       <div class="asgn-actions">
+                        @if (isDiscussion(asgn)) {
+                          <button class="icon-btn disc" (click)="openDiscussion(asgn)" title="Discussion ko'rish">💬</button>
+                        }
                         <button class="icon-btn edit" (click)="openEditAssignment(asgn)">✏️</button>
                         <button class="icon-btn del" (click)="deleteAssignment(asgn)">🗑️</button>
                       </div>
@@ -159,6 +163,13 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
         }
       }
     </div>
+
+    @if (discussionQuestion()) {
+      <app-discussion-chat
+        [question]="discussionQuestion()!"
+        (close)="discussionQuestion.set(null)">
+      </app-discussion-chat>
+    }
 
     @if (showModal()) {
       <div class="modal-backdrop" (click)="$event.target === $event.currentTarget && closeModal()">
@@ -193,13 +204,13 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
               } @else {
                 <div class="types-grid">
                   @for (type of assignmentTypes(); track type.id) {
-                    <label class="type-option" [class.selected]="aForm.assignment_type === type.id">
-                      <input type="radio" [(ngModel)]="aForm.assignment_type" [value]="type.id" name="atype">
+                    <div class="type-option" [class.selected]="aForm.assignment_type === type.id"
+                         (click)="aForm.assignment_type = type.id">
                       <div class="type-info">
                         <span class="type-name">{{ type.name }}</span>
                         <span class="type-grader" [class]="graderClass(type.grader_type)">{{ graderLabel(type.grader_type) }}</span>
                       </div>
-                    </label>
+                    </div>
                   }
                 </div>
               }
@@ -220,11 +231,13 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                 <label>Urinishlar soni</label>
                 <input type="number" [(ngModel)]="aForm.attempts_allowed" min="1">
               </div>
-              <div class="field half" style="justify-content:flex-end; padding-top: 1.5rem;">
-                <label class="checkbox-label">
-                  <input type="checkbox" [(ngModel)]="aForm.is_published">
-                  <span>Chop etilgan</span>
-                </label>
+            </div>
+            <div class="checkbox-group" style="padding-bottom: 20px;">
+              <div class="custom-toggle" [class.active]="aForm.is_published" (click)="aForm.is_published = !aForm.is_published">
+                <div class="toggle-track">
+                  <div class="toggle-thumb"></div>
+                </div>
+                <span>Chop etilgan</span>
               </div>
             </div>
           </div>
@@ -350,6 +363,7 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
       padding: 4px 6px; border-radius: 6px; transition: background 0.15s;
     }
     .icon-btn:hover { background: #f3f4f6; }
+    .icon-btn.disc:hover { background: #ede9fe; }
 
     .asgn-body { cursor: pointer; margin-bottom: 8px; }
     .asgn-title { font-size: 1rem; font-weight: 700; color: #111827; margin: 0 0 4px; }
@@ -406,11 +420,24 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
     textarea { resize: vertical; }
     .field-error { font-size: 0.72rem; color: #ef4444; }
 
-    .checkbox-label {
-      display: flex; align-items: center; gap: 7px; cursor: pointer;
-      font-size: 0.85rem; font-weight: 500; color: #374151;
+    .checkbox-group { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+    
+    .custom-toggle {
+      display: flex; align-items: center; gap: 10px; cursor: pointer;
+      font-size: 0.9rem; font-weight: 600; color: #374151; user-select: none;
+      padding: 5px 0;
     }
-    .checkbox-label input[type="checkbox"] { width: 15px; height: 15px; accent-color: #6366f1; }
+    .toggle-track {
+      width: 40px; height: 22px; background: #e5e7eb; border-radius: 20px;
+      position: relative; transition: background 0.3s ease;
+    }
+    .toggle-thumb {
+      width: 18px; height: 18px; background: white; border-radius: 50%;
+      position: absolute; top: 2px; left: 2px;
+      transition: transform 0.3s ease; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .custom-toggle.active .toggle-track { background: #6366f1; }
+    .custom-toggle.active .toggle-thumb { transform: translateX(18px); }
 
     /* Types grid */
     .types-loading { color: #9ca3af; font-size: 0.85rem; padding: 0.5rem 0; }
@@ -468,6 +495,7 @@ export class LessonDetailComponent implements OnInit {
   assignments = signal<Assignment[]>([]);
   assignmentTypes = signal<AssignmentType[]>([]);
 
+  discussionQuestion = signal<Question | null>(null);
   loading = signal(true);
   assignmentsLoading = signal(false);
   typesLoading = signal(false);
@@ -519,7 +547,7 @@ export class LessonDetailComponent implements OnInit {
   loadStages() {
     this.lessonService.getChildren(this.lessonId).subscribe({
       next: (s) => this.stages.set(s),
-      error: () => {}
+      error: () => { }
     });
   }
 
@@ -585,7 +613,7 @@ export class LessonDetailComponent implements OnInit {
       total_points: asgn.total_points,
       time_limit: asgn.time_limit,
       attempts_allowed: asgn.attempts_allowed,
-      is_published: asgn.is_published,
+      is_published: !!asgn.is_published,
     };
     this.aFormError = false;
     this.showModal.set(true);
@@ -658,6 +686,26 @@ export class LessonDetailComponent implements OnInit {
       peer: 'Tengdosh', self: "O'z-o'zi", none: 'Yo\'q'
     };
     return map[type] || type;
+  }
+
+  isDiscussion(asgn: Assignment): boolean {
+    return (asgn.assignment_type?.name || '').toLowerCase().includes('discussion');
+  }
+
+  openDiscussion(asgn: Assignment) {
+    this.assignmentService.getDetail(asgn.id).subscribe({
+      next: (detail: AssignmentDetail) => {
+        const allQ: Question[] = [
+          ...detail.parts.flatMap((p: any) => p.questions),
+          ...detail.questions,
+        ];
+        const discQ = allQ.find((q: Question) =>
+          (detail.assignment_type?.name || '').toLowerCase().includes('discussion') ||
+          (q as any).assignment_type_detail?.name?.toLowerCase().includes('discussion')
+        ) || allQ[0];
+        if (discQ) this.discussionQuestion.set(discQ);
+      },
+    });
   }
 
   private showToast(msg: string, isError = false) {

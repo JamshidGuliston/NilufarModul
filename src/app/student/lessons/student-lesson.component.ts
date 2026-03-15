@@ -27,7 +27,7 @@ interface AssignmentWithStatus extends Assignment {
         <button class="back-btn" (click)="goBack()">{{ 'STUDENT.BACK' | translate }}</button>
         <div class="header-title">
           <h1>{{ lesson()?.title || ('STUDENT.LESSON.DEFAULT_TITLE' | translate) }}</h1>
-          @if (lesson()?.description) { <p>{{ lesson()!.description }}</p> }
+          @if (lesson()?.description) { <p [innerHTML]="lesson()!.description"></p> }
         </div>
         <div class="avatar">{{ initials() }}</div>
       </header>
@@ -83,15 +83,8 @@ interface AssignmentWithStatus extends Assignment {
                         </span>
                       }
                       @if (asgn.time_limit) { <span>⏱️ {{ asgn.time_limit }} min</span> }
-                      <span class="type-badge">{{ asgn.assignment_type?.name }}</span>
+                      <span class="type-badge">{{ asgn.assignment_type.name }}</span>
                     </div>
-                    @if (asgn.status === 'done' && asgn.total_points > 0 && asgn.percentage != null) {
-                      <div class="score-bar">
-                        <div class="score-fill" [style.width.%]="asgn.percentage"
-                             [class.good]="asgn.percentage >= 60"></div>
-                        <span class="score-pct">{{ asgn.percentage | number:'1.0-0' }}%</span>
-                      </div>
-                    }
                   </div>
                   <button class="btn-start" [class.btn-redo]="asgn.status === 'done'">
                     {{ btnLabel(asgn.status) }}
@@ -144,12 +137,7 @@ interface AssignmentWithStatus extends Assignment {
     .asgn-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .asgn-meta span { font-size: 12px; color: #64748b; }
     .type-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; background: #e0e7ff; color: #4338ca; }
-    .score-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-    .score-bar > div:first-child { flex: 1; height: 4px; background: #e2e8f0; border-radius: 2px; overflow: hidden; }
-    .score-fill { height: 100%; background: #dc2626; border-radius: 2px; transition: width 0.4s; }
-    .score-fill.good { background: #10b981; }
-    .score-pct { font-size: 11px; font-weight: 600; color: #64748b; white-space: nowrap; }
-    .btn-start { padding: 8px 16px; border-radius: 10px; border: none; flex-shrink: 0; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.btn-start { padding: 8px 16px; border-radius: 10px; border: none; flex-shrink: 0; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .btn-redo { background: #e2e8f0 !important; color: #64748b !important; }
     .empty { text-align: center; padding: 80px; color: #64748b; }
   `]
@@ -210,9 +198,9 @@ export class StudentLessonComponent implements OnInit, OnDestroy {
         );
         const attempts$ = studentId
           ? this.http.get<any>(`${base}/attempts/?student_id=${studentId}`).pipe(
-              map(r => (Array.isArray(r) ? r : r.results || []) as any[]),
-              catchError(() => of([] as any[]))
-            )
+            map(r => (Array.isArray(r) ? r : r.results || []) as any[]),
+            catchError(() => of([] as any[]))
+          )
           : of([] as any[]);
 
         return forkJoin({ lesson: lesson$, children: children$, assignments: assignments$, attempts: attempts$ });

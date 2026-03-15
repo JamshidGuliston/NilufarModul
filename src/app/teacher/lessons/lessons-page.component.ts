@@ -232,15 +232,15 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                 <input type="number" [(ngModel)]="form.required_completion_percent" min="0" max="100">
               </div>
             </div>
-            <div class="checkbox-group">
-              <label class="checkbox-label">
-                <input type="checkbox" [(ngModel)]="form.is_sequential">
+            <div class="checkbox-group" style="padding-bottom: 20px;">
+              <div class="custom-toggle" [class.active]="form.is_sequential" (click)="form.is_sequential = !form.is_sequential">
+                <div class="toggle-track"><div class="toggle-thumb"></div></div>
                 <span>Ketma-ket o'tilishi shart</span>
-              </label>
-              <label class="checkbox-label">
-                <input type="checkbox" [(ngModel)]="form.is_published">
+              </div>
+              <div class="custom-toggle" [class.active]="form.is_published" (click)="form.is_published = !form.is_published">
+                <div class="toggle-track"><div class="toggle-thumb"></div></div>
                 <span>Chop etilgan</span>
-              </label>
+              </div>
             </div>
           </div>
           <div class="modal-footer">
@@ -468,9 +468,24 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
     input.invalid { border-color: #ef4444; }
     textarea { resize: vertical; }
     .field-error { font-size: 0.72rem; color: #ef4444; }
-    .checkbox-group { display: flex; gap: 1.5rem; flex-wrap: wrap; }
-    .checkbox-label { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 0.85rem; font-weight: 500; color: #374151; }
-    .checkbox-label input[type="checkbox"] { width: 15px; height: 15px; accent-color: #6366f1; }
+    .checkbox-group { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+    
+    .custom-toggle {
+      display: flex; align-items: center; gap: 10px; cursor: pointer;
+      font-size: 0.85rem; font-weight: 500; color: #374151; user-select: none;
+      padding: 5px 0;
+    }
+    .toggle-track {
+      width: 40px; height: 22px; background: #e5e7eb; border-radius: 20px;
+      position: relative; transition: background 0.3s ease;
+    }
+    .toggle-thumb {
+      width: 18px; height: 18px; background: white; border-radius: 50%;
+      position: absolute; top: 2px; left: 2px;
+      transition: transform 0.3s ease; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .custom-toggle.active .toggle-track { background: #6366f1; }
+    .custom-toggle.active .toggle-thumb { transform: translateX(18px); }
     .modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 1rem 1.5rem; border-top: 1px solid #f3f4f6; }
     .btn-ghost { padding: 0.6rem 1.25rem; background: none; border: 1.5px solid #e5e7eb; border-radius: 8px; font-weight: 600; font-size: 0.875rem; cursor: pointer; color: #374151; transition: all 0.15s; }
     .btn-ghost:hover { background: #f3f4f6; }
@@ -511,7 +526,7 @@ export class LessonsPageComponent implements OnInit {
 
   ngOnInit() {
     this.moduleId = this.route.snapshot.paramMap.get('moduleId') || '';
-    this.moduleService.getOne(this.moduleId).subscribe({ next: (m) => this.module.set(m), error: () => {} });
+    this.moduleService.getOne(this.moduleId).subscribe({ next: (m) => this.module.set(m), error: () => { } });
     this.loadLessons();
   }
 
@@ -693,8 +708,8 @@ export class LessonsPageComponent implements OnInit {
     this.parentIdForCreate.set(null);
     this.form = {
       title: lesson.title, description: lesson.description || '',
-      order_index: lesson.order_index, is_sequential: lesson.is_sequential,
-      is_published: lesson.is_published, required_completion_percent: lesson.required_completion_percent,
+      order_index: lesson.order_index, is_sequential: !!lesson.is_sequential,
+      is_published: !!lesson.is_published, required_completion_percent: lesson.required_completion_percent,
     };
     this.formError = false;
     this.showModal.set(true);

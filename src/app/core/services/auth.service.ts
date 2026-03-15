@@ -32,13 +32,6 @@ export class AuthService {
   readonly teacher = this._teacher.asReadonly();
 
   constructor(private http: HttpClient, private router: Router) {
-    if (environment.production) {
-      // Production: environment.apiToken ni localStorage ga yozib qo'yamiz
-      localStorage.setItem(TOKEN_KEY, environment.apiToken as string);
-      this._token.set(environment.apiToken as string);
-      this.isLoggedIn.set(true);
-    }
-
     // Token bor lekin profil yo'q bo'lsa — me/ dan yuklaymiz
     if (this._token() && !this._teacher()) {
       setTimeout(() => this.fetchMe(), 0);
@@ -46,9 +39,6 @@ export class AuthService {
   }
 
   private resolveToken(): string | null {
-    if (environment.production) {
-      return environment.apiToken as string;
-    }
     return localStorage.getItem(TOKEN_KEY);
   }
 

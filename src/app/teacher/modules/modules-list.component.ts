@@ -133,8 +133,8 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                 <input type="checkbox" [(ngModel)]="form.is_sequential">
                 <span>Ketma-ket o'tilishi shart</span>
               </label>
-              <label class="checkbox-label">
-                <input type="checkbox" [(ngModel)]="form.is_published">
+              <label class="checkbox-label" for="mod_is_published">
+                <input type="checkbox" id="mod_is_published" name="is_published" [(ngModel)]="form.is_published">
                 <span>Chop etilgan</span>
               </label>
             </div>
@@ -303,8 +303,9 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
     .checkbox-label {
       display: flex; align-items: center; gap: 8px; cursor: pointer;
       font-size: 0.875rem; font-weight: 500; color: #374151;
+      user-select: none;
     }
-    .checkbox-label input[type="checkbox"] { width: 16px; height: 16px; accent-color: #6366f1; }
+    .checkbox-label input[type="checkbox"] { width: 16px; height: 16px; accent-color: #6366f1; cursor: pointer; }
 
     .modal-footer {
       display: flex; justify-content: flex-end; gap: 10px;
@@ -397,8 +398,8 @@ export class ModulesListComponent implements OnInit {
       title: mod.title,
       description: mod.description || '',
       thumbnail: mod.thumbnail || '',
-      is_sequential: mod.is_sequential,
-      is_published: mod.is_published,
+      is_sequential: !!mod.is_sequential,
+      is_published: !!mod.is_published,
     };
     this.formError = false;
     this.showModal.set(true);
