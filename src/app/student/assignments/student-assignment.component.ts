@@ -6,13 +6,16 @@ import { TranslationService } from '../../core/services/translation.service';
 import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { catchError, of, forkJoin } from 'rxjs';
+import { catchError, of, forkJoin, switchMap, from, concatMap, toArray, Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { StudentAuthService } from '../../core/services/student-auth.service';
 import { DiscussionService } from '../../core/services/discussion.service';
+import { GeminiService } from '../../core/services/gemini.service';
 import { AssignmentDetail, AssignmentPartDetail, Question, AssignmentAttempt, QuestionAnswer, DiscussionMessage } from '../../core/models/models';
 
 type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
+
+interface BreadcrumbItem { label: string; url?: string; }
 
 @Component({
   selector: 'app-student-assignment',
@@ -23,6 +26,18 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
       <header class="page-header">
         <button class="back-btn" (click)="goBack()">{{ 'STUDENT.BACK' | translate }}</button>
         <div class="header-title">
+          @if (breadcrumbs().length > 0) {
+            <nav class="breadcrumb">
+              @for (crumb of breadcrumbs(); track $index; let last = $last) {
+                @if (!last) {
+                  <span class="bc-item bc-link" (click)="navigateCrumb(crumb)">{{ crumb.label }}</span>
+                  <span class="bc-sep">›</span>
+                } @else {
+                  <span class="bc-item bc-current">{{ crumb.label }}</span>
+                }
+              }
+            </nav>
+          }
           <h1>{{ assignment()?.title || ('STUDENT.ASSIGNMENT.DEFAULT_TITLE' | translate) }}</h1>
           @if (attempt() && !attempt()!.submitted_at && assignment()?.time_limit) {
             <span class="timer" [class.urgent]="timeLeft() < 60">⏱ {{ formatTime(timeLeft()) }}</span>
@@ -48,7 +63,7 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                 <p class="intro-desc" [innerHTML]="safe(assignment()!.description!)"></p>
               }
               <div class="intro-meta">
-                @if (assignment()!.total_points > 0) {
+                @if (assignment()!.total_points > 0 && showPointsFor(assignment()!.assignment_type?.name)) {
                   <div class="meta-item"><span class="meta-label">{{ 'STUDENT.ASSIGNMENT.META_POINTS' | translate }}</span><span class="meta-val">{{ assignment()!.total_points }}</span></div>
                 }
                 @if (assignment()!.time_limit) {
@@ -104,7 +119,7 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                                   </div>
                                 } @else {
                                   <span class="match-dz-placeholder">
-                                    {{ matchSelectedDef() ? '👆 Bu yerga bosing' : '↓ Ta\'rifni suring' }}
+                                    {{ matchSelectedDef() ? "👆 Bu yerga bosing" : "↓ Ta'rifni suring" }}
                                   </span>
                                 }
                               </div>
@@ -133,11 +148,63 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                     </div>
                   } @else {
                   @for (q of sortedPartQuestions(part); track q.id; let qi = $index) {
+                    @if (getTypeName(q, part) === 'rubric_display') {
+                      @if (isFirstRubric(q, part)) {
+                        <div class="rubric-table-card" [class.all-read]="allRubricsRead(part)">
+                          <div class="rubric-table-header">
+                            <div class="rubric-table-icon">
+                              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+                            </div>
+                            <span>Baholash mezonlari</span>
+                            @if (allRubricsRead(part)) {
+                              <span class="rubric-read-badge">✓ O'qildi</span>
+                            }
+                          </div>
+                          <table class="rubric-table">
+                            <thead>
+                              <tr>
+                                <th class="rt-num">#</th>
+                                <th>Mezon (Criteria)</th>
+                                <th class="rt-weight">Ulush</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @for (rq of getRubricQuestions(part); track rq.id; let ri = $index) {
+                                <tr [class.rt-last]="ri === getRubricQuestions(part).length - 1">
+                                  <td class="rt-num">{{ ri + 1 }}</td>
+                                  <td class="rt-criterion" [innerHTML]="safe(rq.question_text)"></td>
+                                  <td class="rt-weight-val">
+                                    <span class="weight-badge">{{ rq.question_data?.weight ?? 0 }}%</span>
+                                  </td>
+                                </tr>
+                              }
+                            </tbody>
+                            <tfoot>
+                              <tr>
+                                <td colspan="2" class="rt-total-label">Jami:</td>
+                                <td class="rt-total-val">
+                                  <span class="weight-badge total">{{ getRubricQuestions(part).reduce((s, rq) => s + (rq.question_data?.weight ?? 0), 0) }}%</span>
+                                </td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                          <div class="rubric-table-footer">
+                            <button class="btn-rubric-read"
+                              [class.done]="allRubricsRead(part)"
+                              (click)="markAllRubricsRead(part)"
+                              [disabled]="allRubricsRead(part)">
+                              @if (allRubricsRead(part)) { ✓ Tanishib bo'ldingiz
+                              } @else { Tanishdim }
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    } @else {
                     <div class="question-card" [class.answered]="isAnswered(q.id)">
                       <div class="q-header">
                         <span class="q-num">{{ qi + 1 }}</span>
                         <div class="q-text" [innerHTML]="safe(q.question_text)"></div>
-                        @if (q.points > 0) { <span class="q-pts">{{ q.points }} ball</span> }
+                        @if (q.points > 0 && showPointsFor(getTypeName(q, part))) { <span class="q-pts">{{ q.points }} ball</span> }
                       </div>
                       <div class="q-body">
                         @switch (getTypeName(q, part)) {
@@ -315,24 +382,35 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                               <table class="gs-table">
                                 <thead>
                                   <tr>
-                                    <th>#</th>
+                                    <th class="gs-num-col">#</th>
                                     <th>{{ q.question_data?.column_label || 'Goals' }}</th>
+                                    <th class="gs-del-col"></th>
                                   </tr>
                                 </thead>
                                 <tbody>
-                                  @for (row of goalRows(q); track $index; let ri = $index) {
+                                  @for (row of dynamicGoalRows(q.id, q); track $index; let ri = $index) {
                                     <tr>
-                                      <td>{{ ri + 1 }}</td>
+                                      <td class="gs-num">{{ ri + 1 }}</td>
                                       <td>
-                                        <input type="text" class="gs-input"
-                                          [value]="getGoalAnswer(q.id, ri)"
-                                          (input)="onGoalAnswer(q.id, ri, $event, goalRows(q).length)"
-                                          [placeholder]="row || 'Maqsadingizni yozing...'">
+                                        <textarea class="gs-input"
+                                          rows="2"
+                                          [value]="dynamicGoalRows(q.id, q)[ri]"
+                                          (input)="onGoalRowInput(q.id, ri, $event, q)"
+                                          placeholder="Maqsadingizni yozing..."></textarea>
+                                      </td>
+                                      <td class="gs-del-col">
+                                        @if (dynamicGoalRows(q.id, q).length > 1) {
+                                          <button class="gs-del-btn" type="button"
+                                            (click)="removeGoalRow(q.id, ri, q)">×</button>
+                                        }
                                       </td>
                                     </tr>
                                   }
                                 </tbody>
                               </table>
+                              <button class="gs-add-btn" type="button" (click)="addGoalRow(q.id, q)">
+                                + Qator qo'shish
+                              </button>
                             </div>
                           }
 
@@ -403,7 +481,7 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                               <button class="btn-read-done"
                                 [class.done]="isAnswered(q.id)"
                                 (click)="saveAnswer(q.id, {read: true})">
-                                {{ isAnswered(q.id) ? '✓ O\'qildi' : "O'qib bo'ldim" }}
+                                {{ isAnswered(q.id) ? "✓ O'qildi" : "O'qib bo'ldim" }}
                               </button>
                             </div>
                           }
@@ -456,6 +534,7 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                         }
                       </div>
                     </div>
+                    }
                   }
                   }
                 </div>
@@ -463,12 +542,156 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
 
               @if (sortedQuestions().length > 0) {
                 <div class="part-block">
+                  @if (isGlobalMatchingAssignment()) {
+                    <div class="match-block">
+                      <p class="match-hint">O'ng tomondagi ta'rifni suring yoki bosing, so'ng mos so'z tagidagi joyga tashlang</p>
+                      <div class="match-cols">
+                        <div class="match-left-col">
+                          <div class="match-col-label">So'zlar</div>
+                          @for (q of sortedQuestions(); track q.id; let qi = $index) {
+                            <div class="match-term-wrap">
+                              <div class="match-term">
+                                <span class="match-term-num">{{ qi + 1 }}</span>
+                                <div class="match-term-text" [innerHTML]="safe(q.question_text)"></div>
+                              </div>
+                              <div class="match-drop-zone"
+                                [class.match-dz-active]="matchDragOverTerm() === q.id"
+                                [class.match-dz-filled]="getMatchedDef(q.id) != null"
+                                [class.match-dz-ready]="matchSelectedDef() != null && getMatchedDef(q.id) == null"
+                                (dragover)="onMatchDragOver($event, q.id)"
+                                (dragleave)="onMatchDragLeave(q.id)"
+                                (drop)="onMatchDropGlobal($event, q.id)"
+                                (click)="onMatchDropZoneClickGlobal(q.id)">
+                                @if (getMatchedDef(q.id)) {
+                                  <div class="match-placed-def">
+                                    <span class="match-placed-text">{{ getMatchedDef(q.id) }}</span>
+                                    <button class="match-remove-btn" (click)="removeMatchedDefGlobal(q.id, $event)">×</button>
+                                  </div>
+                                } @else {
+                                  <span class="match-dz-placeholder">
+                                    {{ matchSelectedDef() ? "👆 Bu yerga bosing" : "↓ Ta'rifni suring" }}
+                                  </span>
+                                }
+                              </div>
+                            </div>
+                          }
+                        </div>
+                        <div class="match-right-col">
+                          <div class="match-col-label">Ta'riflar</div>
+                          @for (def of getMatchPoolGlobal(); track def) {
+                            @if (getDefOwnerGlobal(def) == null) {
+                              <div class="match-def"
+                                draggable="true"
+                                [class.match-def-dragging]="matchDraggedDef() === def"
+                                [class.match-def-selected]="matchSelectedDef() === def"
+                                (dragstart)="onMatchDragStart(def)"
+                                (dragend)="onMatchDragEnd()"
+                                (click)="onMatchDefClick(def)">
+                                {{ def }}
+                              </div>
+                            } @else {
+                              <div class="match-def-ghost"></div>
+                            }
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  } @else if (getRubricQuestionsGlobal().length > 0) {
+                    <div class="rubric-table-card" [class.all-read]="allRubricsReadGlobal()">
+                      <div class="rubric-table-header">
+                        <div class="rubric-table-icon">
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+                        </div>
+                        <span>Baholash mezonlari</span>
+                        @if (allRubricsReadGlobal()) {
+                          <span class="rubric-read-badge">✓ O'qildi</span>
+                        }
+                      </div>
+                      <table class="rubric-table">
+                        <thead>
+                          <tr>
+                            <th class="rt-num">#</th>
+                            <th>Mezon (Criteria)</th>
+                            <th class="rt-weight">Ulush</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (rq of getRubricQuestionsGlobal(); track rq.id; let ri = $index) {
+                            <tr [class.rt-last]="ri === getRubricQuestionsGlobal().length - 1">
+                              <td class="rt-num">{{ ri + 1 }}</td>
+                              <td class="rt-criterion" [innerHTML]="safe(rq.question_text)"></td>
+                              <td class="rt-weight-val">
+                                <span class="weight-badge">{{ rq.question_data?.weight ?? 0 }}%</span>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                        <tfoot>
+                          <tr>
+                            <td colspan="2" class="rt-total-label">Jami:</td>
+                            <td class="rt-total-val">
+                              <span class="weight-badge total">{{ rubricTotalWeightGlobal() }}%</span>
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                      <div class="rubric-table-footer">
+                        <button class="btn-rubric-read"
+                          [class.done]="allRubricsReadGlobal()"
+                          (click)="markAllRubricsReadGlobal()"
+                          [disabled]="allRubricsReadGlobal()">
+                          @if (allRubricsReadGlobal()) { ✓ Tanishib bo'ldingiz
+                          } @else { Tanishdim }
+                        </button>
+                      </div>
+                    </div>
+                  }
+                  @if (getSelfEvalQuestionsGlobal().length > 0) {
+                    <div class="se-table-card">
+                      <div class="se-table-header">
+                        <span>Self-Evaluation Form</span>
+                      </div>
+                      <div class="se-table-wrap">
+                        <table class="se-table">
+                          <thead>
+                            <tr>
+                              <th class="se-num-col">No</th>
+                              <th class="se-stmt-col">Statement</th>
+                              @for (opt of getSelfEvalOptions(); track $index) {
+                                <th class="se-opt-col">{{ opt }}</th>
+                              }
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (sq of getSelfEvalQuestionsGlobal(); track sq.id; let si = $index) {
+                              <tr [class.se-row-answered]="isAnswered(sq.id)">
+                                <td class="se-num">{{ si + 1 }}</td>
+                                <td class="se-stmt" [innerHTML]="safe(sq.question_text)"></td>
+                                @for (opt of getSelfEvalOptions(); track $index) {
+                                  <td class="se-opt-cell">
+                                    <label class="se-radio-label">
+                                      <input type="radio"
+                                        [name]="'se_' + sq.id"
+                                        [value]="opt"
+                                        [checked]="getAnswer(sq.id)?.selected === opt"
+                                        (change)="saveAnswer(sq.id, {selected: opt})">
+                                    </label>
+                                  </td>
+                                }
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  }
                   @for (q of sortedQuestions(); track q.id; let qi = $index) {
+                    @if (getTypeName(q, null) !== 'rubric_display' && getTypeName(q, null) !== 'matching' && getTypeName(q, null) !== 'self_evaluation') {
                     <div class="question-card" [class.answered]="isAnswered(q.id)">
                       <div class="q-header">
                         <span class="q-num">{{ qi + 1 }}</span>
                         <div class="q-text" [innerHTML]="safe(q.question_text)"></div>
-                        @if (q.points > 0) { <span class="q-pts">{{ q.points }} ball</span> }
+                        @if (q.points > 0 && showPointsFor(getTypeName(q, null))) { <span class="q-pts">{{ q.points }} ball</span> }
                       </div>
                       <div class="q-body">
                         @if (getTypeName(q, null) === 'multiple_choice') {
@@ -574,6 +797,71 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                               </div>
                             }
                           </div>
+                        } @else if (getTypeName(q, null) === 'goal_setting') {
+                          <div class="goal-setting-wrap">
+                            <table class="gs-table">
+                              <thead>
+                                <tr>
+                                  <th class="gs-num-col">#</th>
+                                  <th>{{ q.question_data?.column_label || 'Goals' }}</th>
+                                  <th class="gs-del-col"></th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                @for (row of dynamicGoalRows(q.id, q); track $index; let ri = $index) {
+                                  <tr>
+                                    <td class="gs-num">{{ ri + 1 }}</td>
+                                    <td>
+                                      <textarea class="gs-input"
+                                        rows="2"
+                                        [value]="dynamicGoalRows(q.id, q)[ri]"
+                                        (input)="onGoalRowInput(q.id, ri, $event, q)"
+                                        placeholder="Maqsadingizni yozing..."></textarea>
+                                    </td>
+                                    <td class="gs-del-col">
+                                      @if (dynamicGoalRows(q.id, q).length > 1) {
+                                        <button class="gs-del-btn" type="button"
+                                          (click)="removeGoalRow(q.id, ri, q)">×</button>
+                                      }
+                                    </td>
+                                  </tr>
+                                }
+                              </tbody>
+                            </table>
+                            <button class="gs-add-btn" type="button" (click)="addGoalRow(q.id, q)">
+                              + Qator qo'shish
+                            </button>
+                          </div>
+                        } @else if (getTypeName(q, null) === 'study_plan') {
+                          <div class="study-plan-wrap">
+                            <div class="sp-table-wrap">
+                              <table class="sp-table">
+                                <thead>
+                                  <tr>
+                                    <th>{{ q.question_data?.row_label_header || 'Day' }}</th>
+                                    @for (col of q.question_data?.columns || []; track $index) {
+                                      <th>{{ col }}</th>
+                                    }
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  @for (row of q.question_data?.row_labels || []; track $index; let ri = $index) {
+                                    <tr>
+                                      <td class="sp-day">{{ row }}</td>
+                                      @for (col of q.question_data?.columns || []; track $index; let ci = $index) {
+                                        <td>
+                                          <textarea class="sp-input" rows="2"
+                                            [value]="getStudyPlanCell(q.id, row, col)"
+                                            (input)="onStudyPlanCell(q.id, row, col, $event, q.question_data)"
+                                            placeholder="..."></textarea>
+                                        </td>
+                                      }
+                                    </tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
                         } @else {
                           <textarea class="text-answer" rows="4"
                             [value]="getAnswer(q.id)?.text || ''"
@@ -583,51 +871,54 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                         }
                       </div>
                     </div>
+                    }
                   }
                 </div>
               }
 
               <div class="submit-row">
-                <button class="btn-submit" [disabled]="submitting()" (click)="submitAttempt()">
-                  {{ submitting() ? 'Yuborilmoqda...' : 'Topshiriqni yakunlash' }}
+                @if (aiGrading()) {
+                  <div class="ai-grading-indicator">
+                    <div class="ai-spinner"></div>
+                    <span>AI javoblarni baholayapti...</span>
+                  </div>
+                }
+                <button class="btn-submit" [disabled]="submitting() || aiGrading()" (click)="submitAttempt()">
+                  {{ aiGrading() ? ('STUDENT.ASSIGNMENT.AI_GRADING' | translate) : submitting() ? ('STUDENT.ASSIGNMENT.SUBMITTING' | translate) : ('STUDENT.ASSIGNMENT.SUBMIT' | translate) }}
                 </button>
               </div>
             </div>
           }
           @case ('submitted') {
             <div class="result-card">
-              @if (assignment()!.total_points > 0) {
+              @if (assignment()!.total_points > 0 && showPointsFor(assignment()!.assignment_type?.name)) {
                 <div class="result-icon">{{ attempt()!.is_passed ? '🎉' : '📚' }}</div>
-                <h2>{{ attempt()!.is_passed ? 'Bajarildi!' : "Qayta urinib ko'ring" }}</h2>
+                <h2>{{ attempt()!.is_passed ? ('STUDENT.ASSIGNMENT.RESULT_PASS' | translate) : ('STUDENT.ASSIGNMENT.RESULT_FAIL' | translate) }}</h2>
                 <div class="result-score">
                   <span class="score-num">{{ attempt()!.score ?? 0 }}</span>
                   <span class="score-max">/ {{ attempt()!.max_score }}</span>
                 </div>
-                <div class="result-pct">{{ attempt()!.percentage ?? 0 | number:'1.0-1' }}%</div>
-                <div class="result-status" [class.passed]="attempt()!.is_passed ?? false">
-                  {{ attempt()!.is_passed ? "O'tdi ✓" : "Kechiktirildi ✗" }} (60% kerak)
-                </div>
               } @else {
                 <div class="result-icon">🎉</div>
-                <h2>Bajarildi!</h2>
-                <div class="result-done-badge">✓ Topshiriq yakunlandi</div>
+                <h2>{{ 'STUDENT.ASSIGNMENT.RESULT_PASS' | translate }}</h2>
+                <div class="result-done-badge">{{ 'STUDENT.ASSIGNMENT.DONE_BADGE' | translate }}</div>
               }
               <div class="result-actions">
                 <button class="btn-secondary" (click)="loadReview()">
-                  {{ reviewLoading() ? 'Yuklanmoqda...' : 'Javoblarni ko\'rish' }}
+                  {{ reviewLoading() ? ('STUDENT.LOADING' | translate) : ('STUDENT.ASSIGNMENT.VIEW_ANSWERS' | translate) }}
                 </button>
                 @if (canRetry()) {
-                  <button class="btn-primary" (click)="retryAttempt()">Qayta urinish →</button>
+                  <button class="btn-primary" (click)="retryAttempt()">{{ 'STUDENT.ASSIGNMENT.RETRY' | translate }}</button>
                 }
               </div>
-              <button class="btn-link" (click)="goBack()">← Orqaga</button>
+              <button class="btn-link" (click)="goBack()">{{ 'STUDENT.ASSIGNMENT.BACK_BTN' | translate }}</button>
             </div>
           }
           @case ('review') {
             <div class="review-wrap">
               <div class="review-header">
-                <h2>Javoblarni ko'rish</h2>
-                <button class="btn-secondary" (click)="phase.set('submitted')">← Natijaga qaytish</button>
+                <h2>{{ 'STUDENT.ASSIGNMENT.VIEW_ANSWERS' | translate }}</h2>
+                <button class="btn-secondary" (click)="phase.set('submitted')">{{ 'STUDENT.ASSIGNMENT.RETURN_TO_RESULT' | translate }}</button>
               </div>
               @for (part of allParts(); track part.id) {
                 <div class="part-block">
@@ -638,48 +929,358 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
                     }
                   </div>
                   @for (q of sortedPartQuestions(part); track q.id; let qi = $index) {
+                    @if (getTypeName(q, part) !== 'rubric_display' && getTypeName(q, part) !== 'self_evaluation' && q.points > 0) {
                     <div class="review-card" [class.rv-correct]="reviewMeta(q.id)?.is_correct === true" [class.rv-wrong]="reviewMeta(q.id)?.is_correct === false">
                       <div class="q-header">
                         <span class="q-num" [class.done-num]="reviewMeta(q.id)?.is_correct === true" [class.wrong-num]="reviewMeta(q.id)?.is_correct === false">{{ qi + 1 }}</span>
                         <div class="q-text" [innerHTML]="safe(q.question_text)"></div>
-                        @if (q.points > 0) {
+                        @if (q.points > 0 && showPointsFor(getTypeName(q, part))) {
                           <span class="q-pts">{{ reviewMeta(q.id)?.points_earned ?? 0 }}/{{ q.points }}</span>
                         }
                         @if (reviewMeta(q.id)?.is_correct === true) { <span class="rv-badge rv-ok">✓ To'g'ri</span> }
                         @else if (reviewMeta(q.id)?.is_correct === false) { <span class="rv-badge rv-err">✗ Noto'g'ri</span> }
                       </div>
-                      <div class="rv-answer-wrap">
-                        <div class="rv-label">Sizning javobingiz:</div>
-                        <div class="rv-answer-text">{{ reviewAnswerText(q, part) }}</div>
-                      </div>
-                      @if (reviewMeta(q.id)?.feedback) {
-                        <div class="rv-feedback">💬 {{ reviewMeta(q.id)?.feedback }}</div>
+                      @if (getTypeName(q, part) === 'multiple_choice') {
+                        <div class="rv-options-list">
+                          @for (opt of q.question_data?.options || []; track $index; let oi = $index) {
+                            <div class="rv-opt"
+                              [class.rv-opt-correct]="oi === q.correct_answer"
+                              [class.rv-opt-wrong]="oi === reviewMeta(q.id)?.answer_data?.selected && oi !== q.correct_answer">
+                              <span class="rv-opt-letter">{{ 'ABCDE'[oi] }}</span>
+                              <span class="rv-opt-text">{{ opt }}</span>
+                              @if (oi === q.correct_answer) {
+                                <span class="rv-opt-icon">✓</span>
+                              } @else if (oi === reviewMeta(q.id)?.answer_data?.selected) {
+                                <span class="rv-opt-icon">✗</span>
+                              }
+                            </div>
+                          }
+                        </div>
+                      } @else if (getTypeName(q, part) === 'matching') {
+                        <div class="rv-match-compare">
+                          <div class="rv-match-row" [class.rv-match-correct]="reviewMeta(q.id)?.is_correct === true" [class.rv-match-wrong]="reviewMeta(q.id)?.is_correct === false">
+                            <div class="rv-match-col">
+                              <span class="rv-match-label">Sizning javobingiz</span>
+                              <span class="rv-match-val" [class.rv-match-val-wrong]="reviewMeta(q.id)?.is_correct === false">
+                                {{ reviewMeta(q.id)?.answer_data?.selected || '—' }}
+                              </span>
+                            </div>
+                            <div class="rv-match-arrow">→</div>
+                            <div class="rv-match-col">
+                              <span class="rv-match-label">To'g'ri javob</span>
+                              <span class="rv-match-val rv-match-val-correct">{{ q.correct_answer }}</span>
+                            </div>
+                          </div>
+                        </div>
+                      } @else if (getTypeName(q, part) === 'study_plan') {
+                        <div class="study-plan-wrap" style="margin-top:10px">
+                          <div class="sp-table-wrap">
+                            <table class="sp-table">
+                              <thead>
+                                <tr>
+                                  <th>{{ q.question_data?.row_label_header || 'Day' }}</th>
+                                  @for (col of q.question_data?.columns || []; track $index) {
+                                    <th>{{ col }}</th>
+                                  }
+                                </tr>
+                              </thead>
+                              <tbody>
+                                @for (row of q.question_data?.row_labels || []; track $index) {
+                                  <tr>
+                                    <td class="sp-day">{{ row }}</td>
+                                    @for (col of q.question_data?.columns || []; track $index) {
+                                      <td class="sp-rv-cell">{{ reviewMeta(q.id)?.answer_data?.cells?.[row]?.[col] || '—' }}</td>
+                                    }
+                                  </tr>
+                                }
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      } @else if (getTypeName(q, part) === 'goal_setting') {
+                        <div class="goal-setting-wrap" style="margin-top:10px">
+                          <table class="gs-table">
+                            <thead>
+                              <tr>
+                                <th class="gs-num-col">#</th>
+                                <th>{{ q.question_data?.column_label || 'Goals' }}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @if (reviewMeta(q.id)?.answer_data?.rows?.length) {
+                                @for (row of reviewMeta(q.id)?.answer_data?.rows; track $index; let ri = $index) {
+                                  <tr>
+                                    <td class="gs-num">{{ ri + 1 }}</td>
+                                    <td>
+                                      <textarea class="gs-input" rows="2" readonly [value]="row"></textarea>
+                                    </td>
+                                  </tr>
+                                }
+                              } @else {
+                                <tr>
+                                  <td colspan="2" style="text-align: center; color: #999; padding: 10px;">Javob yo'q</td>
+                                </tr>
+                              }
+                            </tbody>
+                          </table>
+                        </div>
+                      } @else {
+                        <div class="rv-answer-wrap">
+                          <div class="rv-label">Sizning javobingiz:</div>
+                          <div class="rv-answer-text">{{ reviewAnswerText(q, part) }}</div>
+                        </div>
+                      }
+                      @if (reviewMeta(q.id)?.feedback || reviewMeta(q.id)?.score_breakdown) {
+                        <div class="ai-feedback-card">
+                          <div class="ai-fb-header">🤖 AI Baholash</div>
+                          @if (getTypeName(q, part) === 'essay' && reviewMeta(q.id)?.score_breakdown) {
+                            <div class="ai-breakdown">
+                              <div class="aib-row">
+                                <span class="aib-label">Kirish</span>
+                                <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.intro ?? 0 }}/1</span>
+                              </div>
+                              <div class="aib-row">
+                                <span class="aib-label">1-fikr</span>
+                                <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.body1 ?? 0 }}/1</span>
+                              </div>
+                              <div class="aib-row">
+                                <span class="aib-label">2-fikr</span>
+                                <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.body2 ?? 0 }}/1</span>
+                              </div>
+                              <div class="aib-row">
+                                <span class="aib-label">Xulosa</span>
+                                <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.conclusion ?? 0 }}/1</span>
+                              </div>
+                            </div>
+                          }
+                          @if (reviewMeta(q.id)?.feedback) {
+                            <div class="ai-fb-text">{{ reviewMeta(q.id)!.feedback }}</div>
+                          }
+                        </div>
                       }
                     </div>
+                    }
                   }
+                </div>
+              }
+              @if (getSelfEvalQuestionsGlobal().length > 0) {
+                <div class="part-block">
+                  <div class="se-table-card">
+                    <div class="se-table-header">Self-Evaluation — Sizning javoblaringiz</div>
+                    <div class="se-table-wrap">
+                      <table class="se-table">
+                        <thead>
+                          <tr>
+                            <th class="se-num-col">No</th>
+                            <th class="se-stmt-col">Statement</th>
+                            @for (opt of getSelfEvalOptions(); track $index) {
+                              <th class="se-opt-col">{{ opt }}</th>
+                            }
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (sq of getSelfEvalQuestionsGlobal(); track sq.id; let si = $index) {
+                            <tr>
+                              <td class="se-num">{{ si + 1 }}</td>
+                              <td class="se-stmt" [innerHTML]="safe(sq.question_text)"></td>
+                              @for (opt of getSelfEvalOptions(); track $index) {
+                                <td class="se-opt-cell">
+                                  @if (reviewMeta(sq.id)?.answer_data?.selected === opt) {
+                                    <span class="se-rv-selected">✓</span>
+                                  } @else {
+                                    <span class="se-rv-empty">—</span>
+                                  }
+                                </td>
+                              }
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               }
               @if (sortedQuestions().length > 0) {
                 <div class="part-block">
-                  @for (q of sortedQuestions(); track q.id; let qi = $index) {
-                    <div class="review-card" [class.rv-correct]="reviewMeta(q.id)?.is_correct === true" [class.rv-wrong]="reviewMeta(q.id)?.is_correct === false">
-                      <div class="q-header">
-                        <span class="q-num" [class.done-num]="reviewMeta(q.id)?.is_correct === true" [class.wrong-num]="reviewMeta(q.id)?.is_correct === false">{{ qi + 1 }}</span>
-                        <div class="q-text" [innerHTML]="safe(q.question_text)"></div>
-                        @if (q.points > 0) {
-                          <span class="q-pts">{{ reviewMeta(q.id)?.points_earned ?? 0 }}/{{ q.points }}</span>
+                  @if (isGlobalMatchingAssignment()) {
+                    <div class="match-review-block">
+                      <div class="match-review-header">
+                        <span>Matching natijalari</span>
+                        @if (attempt()) {
+                          <span class="match-review-score">
+                            {{ attempt()!.score ?? 0 }} / {{ attempt()!.max_score }} ball
+                            ({{ attempt()!.percentage ?? 0 | number:'1.0-0' }}%)
+                          </span>
                         }
-                        @if (reviewMeta(q.id)?.is_correct === true) { <span class="rv-badge rv-ok">✓ To'g'ri</span> }
-                        @else if (reviewMeta(q.id)?.is_correct === false) { <span class="rv-badge rv-err">✗ Noto'g'ri</span> }
                       </div>
-                      <div class="rv-answer-wrap">
-                        <div class="rv-label">Sizning javobingiz:</div>
-                        <div class="rv-answer-text">{{ reviewAnswerText(q, null) }}</div>
-                      </div>
-                      @if (reviewMeta(q.id)?.feedback) {
-                        <div class="rv-feedback">💬 {{ reviewMeta(q.id)?.feedback }}</div>
-                      }
+                      <table class="match-review-table">
+                        <thead>
+                          <tr>
+                            <th>#</th>
+                            <th>So'z</th>
+                            <th>Sizning javobingiz</th>
+                            <th>To'g'ri javob</th>
+                            <th>Natija</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (q of sortedQuestions(); track q.id; let qi = $index) {
+                            <tr [class.mrt-correct]="reviewMeta(q.id)?.is_correct === true"
+                                [class.mrt-wrong]="reviewMeta(q.id)?.is_correct === false">
+                              <td class="mrt-num">{{ qi + 1 }}</td>
+                              <td class="mrt-term" [innerHTML]="safe(q.question_text)"></td>
+                              <td class="mrt-given" [class.mrt-given-wrong]="reviewMeta(q.id)?.is_correct === false">
+                                {{ reviewAnswerText(q, null) || '—' }}
+                              </td>
+                              <td class="mrt-correct-val">{{ q.correct_answer }}</td>
+                              <td class="mrt-badge-cell">
+                                @if (reviewMeta(q.id)?.is_correct === true) {
+                                  <span class="mrt-badge ok">✓</span>
+                                } @else if (reviewMeta(q.id)?.is_correct === false) {
+                                  <span class="mrt-badge err">✗</span>
+                                } @else {
+                                  <span class="mrt-badge na">—</span>
+                                }
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
                     </div>
+                  } @else {
+                    @for (q of sortedQuestions(); track q.id; let qi = $index) {
+                      @if (getTypeName(q, null) !== 'rubric_display' && getTypeName(q, null) !== 'self_evaluation' && q.points > 0) {
+                      <div class="review-card" [class.rv-correct]="reviewMeta(q.id)?.is_correct === true" [class.rv-wrong]="reviewMeta(q.id)?.is_correct === false">
+                        <div class="q-header">
+                          <span class="q-num" [class.done-num]="reviewMeta(q.id)?.is_correct === true" [class.wrong-num]="reviewMeta(q.id)?.is_correct === false">{{ qi + 1 }}</span>
+                          <div class="q-text" [innerHTML]="safe(q.question_text)"></div>
+                          @if (q.points > 0 && showPointsFor(getTypeName(q, null))) {
+                            <span class="q-pts">{{ reviewMeta(q.id)?.points_earned ?? 0 }}/{{ q.points }}</span>
+                          }
+                          @if (reviewMeta(q.id)?.is_correct === true) { <span class="rv-badge rv-ok">✓ To'g'ri</span> }
+                          @else if (reviewMeta(q.id)?.is_correct === false) { <span class="rv-badge rv-err">✗ Noto'g'ri</span> }
+                        </div>
+                        @if (getTypeName(q, null) === 'multiple_choice') {
+                          <div class="rv-options-list">
+                            @for (opt of q.question_data?.options || []; track $index; let oi = $index) {
+                              <div class="rv-opt"
+                                [class.rv-opt-correct]="oi === q.correct_answer"
+                                [class.rv-opt-wrong]="oi === reviewMeta(q.id)?.answer_data?.selected && oi !== q.correct_answer">
+                                <span class="rv-opt-letter">{{ 'ABCDE'[oi] }}</span>
+                                <span class="rv-opt-text">{{ opt }}</span>
+                                @if (oi === q.correct_answer) {
+                                  <span class="rv-opt-icon">✓</span>
+                                } @else if (oi === reviewMeta(q.id)?.answer_data?.selected) {
+                                  <span class="rv-opt-icon">✗</span>
+                                }
+                              </div>
+                            }
+                          </div>
+                        } @else if (getTypeName(q, null) === 'matching') {
+                          <div class="rv-match-compare">
+                            <div class="rv-match-row" [class.rv-match-correct]="reviewMeta(q.id)?.is_correct === true" [class.rv-match-wrong]="reviewMeta(q.id)?.is_correct === false">
+                              <div class="rv-match-col">
+                                <span class="rv-match-label">Sizning javobingiz</span>
+                                <span class="rv-match-val" [class.rv-match-val-wrong]="reviewMeta(q.id)?.is_correct === false">
+                                  {{ reviewMeta(q.id)?.answer_data?.selected || '—' }}
+                                </span>
+                              </div>
+                              <div class="rv-match-arrow">→</div>
+                              <div class="rv-match-col">
+                                <span class="rv-match-label">To'g'ri javob</span>
+                                <span class="rv-match-val rv-match-val-correct">{{ q.correct_answer }}</span>
+                              </div>
+                            </div>
+                          </div>
+                        } @else if (getTypeName(q, null) === 'study_plan') {
+                          <div class="study-plan-wrap" style="margin-top:10px">
+                            <div class="sp-table-wrap">
+                              <table class="sp-table">
+                                <thead>
+                                  <tr>
+                                    <th>{{ q.question_data?.row_label_header || 'Day' }}</th>
+                                    @for (col of q.question_data?.columns || []; track $index) {
+                                      <th>{{ col }}</th>
+                                    }
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  @for (row of q.question_data?.row_labels || []; track $index) {
+                                    <tr>
+                                      <td class="sp-day">{{ row }}</td>
+                                      @for (col of q.question_data?.columns || []; track $index) {
+                                        <td class="sp-rv-cell">{{ reviewMeta(q.id)?.answer_data?.cells?.[row]?.[col] || '—' }}</td>
+                                      }
+                                    </tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        } @else if (getTypeName(q, null) === 'goal_setting') {
+                          <div class="goal-setting-wrap" style="margin-top:10px">
+                            <table class="gs-table">
+                              <thead>
+                                <tr>
+                                  <th class="gs-num-col">#</th>
+                                  <th>{{ q.question_data?.column_label || 'Goals' }}</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                @if (reviewMeta(q.id)?.answer_data?.rows?.length) {
+                                  @for (row of reviewMeta(q.id)?.answer_data?.rows; track $index; let ri = $index) {
+                                    <tr>
+                                      <td class="gs-num">{{ ri + 1 }}</td>
+                                      <td>
+                                        <textarea class="gs-input" rows="2" readonly [value]="row"></textarea>
+                                      </td>
+                                    </tr>
+                                  }
+                                } @else {
+                                  <tr>
+                                    <td colspan="2" style="text-align: center; color: #999; padding: 10px;">Javob yo'q</td>
+                                  </tr>
+                                }
+                              </tbody>
+                            </table>
+                          </div>
+                        } @else {
+                          <div class="rv-answer-wrap">
+                            <div class="rv-label">Sizning javobingiz:</div>
+                            <div class="rv-answer-text">{{ reviewAnswerText(q, null) }}</div>
+                          </div>
+                        }
+                        @if (reviewMeta(q.id)?.feedback || reviewMeta(q.id)?.score_breakdown) {
+                          <div class="ai-feedback-card">
+                            <div class="ai-fb-header">🤖 AI Baholash</div>
+                            @if (getTypeName(q, null) === 'essay' && reviewMeta(q.id)?.score_breakdown) {
+                              <div class="ai-breakdown">
+                                <div class="aib-row">
+                                  <span class="aib-label">Kirish</span>
+                                  <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.intro ?? 0 }}/1</span>
+                                </div>
+                                <div class="aib-row">
+                                  <span class="aib-label">1-fikr</span>
+                                  <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.body1 ?? 0 }}/1</span>
+                                </div>
+                                <div class="aib-row">
+                                  <span class="aib-label">2-fikr</span>
+                                  <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.body2 ?? 0 }}/1</span>
+                                </div>
+                                <div class="aib-row">
+                                  <span class="aib-label">Xulosa</span>
+                                  <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.conclusion ?? 0 }}/1</span>
+                                </div>
+                              </div>
+                            }
+                            @if (reviewMeta(q.id)?.feedback) {
+                              <div class="ai-fb-text">{{ reviewMeta(q.id)!.feedback }}</div>
+                            }
+                          </div>
+                        }
+                      </div>
+                      }
+                    }
                   }
                 </div>
               }
@@ -696,12 +1297,18 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
   styles: [`
     :host { display:flex;flex-direction:column;flex:1;overflow:hidden;background:#f1f5f9; }
     .page { display:flex;flex-direction:column;flex:1;overflow:hidden;font-family:'Inter',sans-serif; }
-    .page-header { display:flex;align-items:center;gap:16px;padding:20px 30px;background:white;border-bottom:1px solid #e2e8f0; }
+    .page-header { display:flex;align-items:center;gap:16px;padding:16px 30px;background:white;border-bottom:1px solid #e2e8f0; }
     .back-btn { background:none;border:1px solid #e2e8f0;border-radius:10px;padding:8px 14px;cursor:pointer;font-size:13px;color:#64748b;white-space:nowrap; }
     .back-btn:hover { background:#f8fafc; }
-    .header-title { flex:1;display:flex;align-items:center;gap:16px; }
+    .header-title { flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center; }
     .header-title h1 { font-size:18px;font-weight:700;color:#1e293b;margin:0; }
-    .timer { background:#fef3c7;color:#d97706;font-size:13px;font-weight:600;padding:4px 12px;border-radius:20px; }
+    .breadcrumb { display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:4px; }
+    .bc-item { font-size:12px;font-weight:500;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+    .bc-link { color:#6366f1;cursor:pointer;transition:color 0.15s; }
+    .bc-link:hover { color:#4f46e5;text-decoration:underline; }
+    .bc-current { color:#94a3b8; }
+    .bc-sep { color:#cbd5e1;font-size:14px;line-height:1;flex-shrink:0; }
+    .timer { background:#fef3c7;color:#d97706;font-size:13px;font-weight:600;padding:4px 12px;border-radius:20px;align-self:flex-start;margin-top:4px; }
     .timer.urgent { background:#fee2e2;color:#dc2626;animation:pulse 1s infinite; }
     @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.6} }
     .avatar { width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;flex-shrink:0; }
@@ -813,8 +1420,36 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
     .gs-table { width:100%;border-collapse:collapse;font-size:13px; }
     .gs-table th { background:#f8fafc;padding:10px 12px;text-align:left;border:1px solid #e2e8f0;font-weight:600;color:#64748b; }
     .gs-table td { padding:8px 12px;border:1px solid #e2e8f0; }
-    .gs-input { width:100%;padding:8px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:13px;outline:none;box-sizing:border-box; }
+    .gs-num-col { width:40px;text-align:center; }
+    .gs-del-col { width:40px;text-align:center; }
+    .gs-num { text-align:center;color:#64748b;font-weight:600; }
+    .gs-input { width:100%;padding:8px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:13px;outline:none;box-sizing:border-box;resize:vertical; }
     .gs-input:focus { border-color:#6366f1; }
+    .gs-add-btn { margin-top:10px;padding:8px 18px;background:#6366f1;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;transition:background .2s; }
+    .gs-add-btn:hover { background:#4f46e5; }
+    .gs-del-btn { background:none;border:none;color:#ef4444;font-size:18px;cursor:pointer;line-height:1;padding:4px;border-radius:4px;transition:background .2s; }
+    .gs-del-btn:hover { background:#fee2e2; }
+    /* Self-evaluation */
+    .se-table-card { background:#fff;border-radius:16px;border:1.5px solid #e0e7ff;padding:0;overflow:hidden;margin-bottom:16px;box-shadow:0 2px 12px rgba(99,102,241,0.08); }
+    .se-table-header { padding:16px 20px;font-size:16px;font-weight:700;color:#4338ca;border-bottom:1px solid #e0e7ff;background:#f5f3ff; }
+    .se-table-wrap { overflow-x:auto; }
+    .se-table { width:100%;border-collapse:collapse;font-size:14px; }
+    .se-table thead tr { background:#f8fafc; }
+    .se-table thead th { padding:10px 14px;text-align:center;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;border-bottom:1px solid #e2e8f0; }
+    .se-table thead th.se-stmt-col { text-align:left; }
+    .se-num-col { width:44px; }
+    .se-opt-col { width:80px; }
+    .se-table tbody tr { border-bottom:1px solid #f1f5f9;transition:background 0.15s; }
+    .se-table tbody tr:hover { background:#fafbff; }
+    .se-table tbody tr.se-row-answered { background:#f0fdf4; }
+    .se-table td { padding:12px 14px; }
+    .se-num { text-align:center;font-weight:700;color:#94a3b8;font-size:13px; }
+    .se-stmt { color:#1e293b;font-size:14px; }
+    .se-opt-cell { text-align:center; }
+    .se-radio-label { display:flex;align-items:center;justify-content:center;cursor:pointer; }
+    .se-radio-label input[type="radio"] { width:18px;height:18px;cursor:pointer;accent-color:#6366f1; }
+    .se-rv-selected { display:flex;align-items:center;justify-content:center;color:#166534;font-size:18px;font-weight:700; }
+    .se-rv-empty { display:flex;align-items:center;justify-content:center;color:#cbd5e1;font-size:14px; }
     /* Study plan */
     .study-plan-wrap { overflow-x:auto; }
     .sp-table { width:100%;border-collapse:collapse;font-size:13px; }
@@ -823,6 +1458,7 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
     .sp-day { font-weight:600;color:#6366f1;white-space:nowrap; }
     .sp-input { width:100%;padding:8px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:12px;outline:none;box-sizing:border-box; }
     .sp-input:focus { border-color:#6366f1; }
+    .sp-rv-cell { font-size:13px;color:#1e293b;white-space:pre-wrap;line-height:1.5; }
     /* Project responsibilities */
     .proj-resp-wrap { display:flex;flex-direction:column;gap:14px; }
     .proj-field { }
@@ -832,14 +1468,150 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
     .proj-list-row { display:flex;align-items:center;gap:8px;margin-bottom:6px; }
     .proj-list-row span { color:#6366f1;font-size:16px; }
     .proj-list-row input { flex:1;padding:8px 12px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:13px;outline:none; }
-    /* Rubric display */
+    /* Matching Review */
+    .match-review-block { background:white;border-radius:16px;overflow:hidden;border:1.5px solid #e2e8f0;box-shadow:0 2px 12px rgba(0,0,0,0.06); }
+    .match-review-header { display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:14px;font-weight:700;color:#1e293b; }
+    .match-review-score { background:#ede9fe;color:#6d28d9;padding:4px 14px;border-radius:20px;font-size:13px;font-weight:700; }
+    .match-review-table { width:100%;border-collapse:collapse;font-size:13px; }
+    .match-review-table thead tr { background:#f1f5f9; }
+    .match-review-table thead th { padding:10px 16px;text-align:left;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;border-bottom:1px solid #e2e8f0; }
+    .match-review-table tbody tr { border-bottom:1px solid #f1f5f9;transition:background 0.15s; }
+    .match-review-table tbody tr:last-child { border-bottom:none; }
+    .match-review-table tbody tr.mrt-correct { background:#f0fdf4; }
+    .match-review-table tbody tr.mrt-wrong { background:#fff5f5; }
+    .match-review-table td { padding:12px 16px;vertical-align:middle; }
+    .mrt-num { width:36px;font-weight:700;color:#94a3b8;font-size:12px; }
+    .mrt-term { font-weight:600;color:#1e293b; }
+    .mrt-given { color:#475569; }
+    .mrt-given.mrt-given-wrong { color:#dc2626;text-decoration:line-through; }
+    .mrt-correct-val { color:#059669;font-weight:600; }
+    .mrt-badge-cell { text-align:center;width:50px; }
+    .mrt-badge { display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;font-size:14px;font-weight:700; }
+    .mrt-badge.ok { background:#dcfce7;color:#16a34a; }
+    .mrt-badge.err { background:#fee2e2;color:#dc2626; }
+    .mrt-badge.na { background:#f1f5f9;color:#94a3b8; }
+    /* Rubric display - old (kept for fallback) */
     .rubric-display-wrap { display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#f8fafc;border-radius:10px; }
     .rubric-criterion { font-size:14px;font-weight:600;color:#1e293b; }
     .rubric-weight { font-size:16px;font-weight:700;color:#6366f1; }
+    /* Rubric table card */
+    .rubric-table-card {
+      background:#fff;
+      border-radius:16px;
+      border:1.5px solid #e0e7ff;
+      overflow:hidden;
+      margin-bottom:16px;
+      box-shadow:0 2px 12px rgba(99,102,241,0.08);
+      transition:border-color 0.2s;
+    }
+    .rubric-table-card.all-read { border-color:#86efac; }
+    .rubric-table-header {
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:14px 20px;
+      background:linear-gradient(135deg,#eef2ff,#f5f3ff);
+      border-bottom:1px solid #e0e7ff;
+      font-size:14px;
+      font-weight:700;
+      color:#4338ca;
+    }
+    .rubric-table-icon { display:flex;align-items:center;color:#6366f1; }
+    .rubric-read-badge {
+      margin-left:auto;
+      background:#dcfce7;
+      color:#16a34a;
+      font-size:12px;
+      font-weight:600;
+      padding:3px 10px;
+      border-radius:20px;
+    }
+    .rubric-table {
+      width:100%;
+      border-collapse:collapse;
+      font-size:14px;
+    }
+    .rubric-table thead tr {
+      background:#f8fafc;
+    }
+    .rubric-table thead th {
+      padding:10px 20px;
+      text-align:left;
+      font-size:12px;
+      font-weight:700;
+      color:#64748b;
+      text-transform:uppercase;
+      letter-spacing:0.05em;
+      border-bottom:1px solid #e2e8f0;
+    }
+    .rubric-table thead th.rt-weight { text-align:center; }
+    .rubric-table tbody tr {
+      border-bottom:1px solid #f1f5f9;
+      transition:background 0.15s;
+    }
+    .rubric-table tbody tr:hover { background:#fafbff; }
+    .rubric-table tbody tr.rt-last { border-bottom:none; }
+    .rubric-table td { padding:12px 20px;color:#1e293b; }
+    .rubric-table td.rt-num {
+      width:40px;
+      font-weight:700;
+      color:#94a3b8;
+      font-size:13px;
+    }
+    .rubric-table td.rt-criterion { font-weight:500; }
+    .rubric-table td.rt-weight-val { text-align:center; }
+    .rubric-table tfoot tr { background:#f8fafc;border-top:2px solid #e2e8f0; }
+    .rubric-table tfoot td { padding:10px 20px;font-weight:700;color:#475569; }
+    .rubric-table tfoot td.rt-total-label { text-align:right;font-size:13px; }
+    .rubric-table tfoot td.rt-total-val { text-align:center; }
+    .weight-badge {
+      display:inline-block;
+      background:#ede9fe;
+      color:#6d28d9;
+      font-size:13px;
+      font-weight:700;
+      padding:4px 12px;
+      border-radius:20px;
+      min-width:50px;
+      text-align:center;
+    }
+    .weight-badge.total {
+      background:#ddd6fe;
+      color:#4c1d95;
+      font-size:14px;
+    }
+    .rubric-table-footer {
+      padding:14px 20px;
+      background:#f8fafc;
+      border-top:1px solid #e2e8f0;
+      display:flex;
+      justify-content:flex-end;
+    }
+    .btn-rubric-read {
+      padding:9px 24px;
+      background:linear-gradient(135deg,#6366f1,#8b5cf6);
+      color:#fff;
+      border:none;
+      border-radius:10px;
+      font-size:14px;
+      font-weight:600;
+      cursor:pointer;
+      transition:all 0.2s;
+    }
+    .btn-rubric-read:hover:not(:disabled) { opacity:0.88;transform:translateY(-1px); }
+    .btn-rubric-read.done, .btn-rubric-read:disabled {
+      background:#dcfce7;
+      color:#16a34a;
+      cursor:default;
+      transform:none;
+    }
     /* Buttons */
     .btn-primary { padding:12px 32px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer; }
     .btn-submit { padding:14px 40px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;width:100%;margin-top:12px; }
     .btn-submit:disabled { opacity:0.6;cursor:not-allowed; }
+    .ai-grading-indicator { display:flex;align-items:center;justify-content:center;gap:10px;padding:12px;background:#ede9fe;border-radius:12px;margin-bottom:8px;color:#6d28d9;font-size:14px;font-weight:600; }
+    .ai-spinner { width:20px;height:20px;border:3px solid #c4b5fd;border-top-color:#7c3aed;border-radius:50%;animation:spin 0.8s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
     .submit-row { margin-top:24px; }
     /* Result */
     .result-card { max-width:480px;margin:0 auto;background:white;border-radius:20px;padding:40px;text-align:center; }
@@ -874,6 +1646,34 @@ type Phase = 'loading' | 'intro' | 'doing' | 'submitted' | 'review' | 'error';
     .rv-label { font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:600;margin-bottom:4px; }
     .rv-answer-text { font-size:14px;color:#1e293b;white-space:pre-wrap;line-height:1.6; }
     .rv-feedback { font-size:13px;color:#6366f1;margin-top:10px;padding:10px 14px;background:#ede9fe;border-radius:10px; }
+    /* Review matching compare */
+    .rv-match-compare { margin-top:12px; }
+    .rv-match-row { display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;border:1.5px solid #e2e8f0;background:#f8fafc; }
+    .rv-match-correct { border-color:#86efac;background:#f0fdf4; }
+    .rv-match-wrong { border-color:#fca5a5;background:#fff5f5; }
+    .rv-match-col { flex:1;display:flex;flex-direction:column;gap:4px; }
+    .rv-match-label { font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8; }
+    .rv-match-val { font-size:13px;font-weight:500;color:#1e293b;padding:6px 10px;border-radius:8px;background:#fff;border:1px solid #e2e8f0; }
+    .rv-match-val-wrong { color:#991b1b;background:#fee2e2;border-color:#fca5a5; }
+    .rv-match-val-correct { color:#166534;background:#dcfce7;border-color:#86efac; }
+    .rv-match-arrow { font-size:18px;color:#94a3b8;flex-shrink:0; }
+    /* Review MCQ options */
+    .rv-options-list { display:flex;flex-direction:column;gap:8px;margin-top:12px; }
+    .rv-opt { display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;border:1.5px solid #e2e8f0;font-size:14px;color:#374151; }
+    .rv-opt-correct { background:#dcfce7;border-color:#86efac;color:#166534; }
+    .rv-opt-wrong { background:#fee2e2;border-color:#fca5a5;color:#991b1b; }
+    .rv-opt-letter { width:28px;height:28px;border-radius:6px;background:#e2e8f0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0; }
+    .rv-opt-correct .rv-opt-letter { background:#86efac;color:#166534; }
+    .rv-opt-wrong .rv-opt-letter { background:#fca5a5;color:#991b1b; }
+    .rv-opt-text { flex:1; }
+    .rv-opt-icon { margin-left:auto;font-weight:700;font-size:16px; }
+    .ai-feedback-card { background:#f5f3ff;border:1.5px solid #a78bfa;border-radius:12px;padding:14px 16px;margin-top:12px; }
+    .ai-fb-header { font-size:11px;font-weight:700;color:#7c3aed;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px; }
+    .ai-breakdown { display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px; }
+    .aib-row { background:#ede9fe;border-radius:8px;padding:6px 14px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:68px; }
+    .aib-label { font-size:11px;color:#7c3aed;font-weight:600; }
+    .aib-score { font-size:17px;font-weight:700;color:#5b21b6; }
+    .ai-fb-text { font-size:13px;color:#4c1d95;line-height:1.65;white-space:pre-wrap; }
     /* Discussion chat */
     .disc-chat { display:flex;flex-direction:column;gap:0;border:1.5px solid #e2e8f0;border-radius:14px;overflow:hidden; }
     .disc-msgs-scroll { max-height:340px;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#fafbfc; }
@@ -904,12 +1704,15 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private sanitizer = inject(DomSanitizer);
+  private gemini = inject(GeminiService);
+  aiGrading = signal(false);
   auth = inject(StudentAuthService);
 
   phase = signal<Phase>('loading');
   assignment = signal<AssignmentDetail | null>(null);
   attempt = signal<AssignmentAttempt | null>(null);
   submitting = signal(false);
+  breadcrumbs = signal<BreadcrumbItem[]>([]);
   timeLeft = signal(0);
   private timerInterval: any;
   private answersMap = new Map<string, any>();
@@ -1000,12 +1803,49 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
       .split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2);
   }
 
+  navigateCrumb(crumb: BreadcrumbItem) {
+    if (crumb.url) this.router.navigateByUrl(crumb.url);
+  }
+
+  private buildBreadcrumbs(assignment: AssignmentDetail) {
+    const base = environment.apiUrl;
+    const lessonId = assignment.lesson;
+    if (!lessonId) return;
+
+    this.http.get<any>(`${base}/lessons/${lessonId}/`).pipe(catchError(() => of(null)))
+      .subscribe(lesson => {
+        if (!lesson) return;
+        const moduleId = lesson.module;
+        const parentId = lesson.parent;
+
+        const module$ = this.http.get<any>(`${base}/modules/${moduleId}/`).pipe(catchError(() => of(null)));
+        const parent$ = parentId
+          ? this.http.get<any>(`${base}/lessons/${parentId}/`).pipe(catchError(() => of(null)))
+          : of(null);
+
+        forkJoin({ module: module$, parent: parent$ }).subscribe(({ module, parent }) => {
+          const crumbs: BreadcrumbItem[] = [];
+          if (module) crumbs.push({ label: module.title, url: `/student/courses/${moduleId}` });
+          if (parent) crumbs.push({ label: parent.title, url: `/student/lessons/${parentId}` });
+          crumbs.push({ label: lesson.title, url: `/student/lessons/${lessonId}` });
+          crumbs.push({ label: assignment.title });
+          this.breadcrumbs.set(crumbs);
+        });
+      });
+  }
+
   safe(html: string): SafeHtml {
     return this.sanitizer.bypassSecurityTrustHtml(html || '');
   }
 
   safeUrl(url: string) {
     return this.sanitizer.bypassSecurityTrustResourceUrl(url);
+  }
+
+  showPointsFor(type: string | undefined | null): boolean {
+    if (!type) return false;
+    const validTypes = ['multiple_choice', 'matching', 'essay', 'short_answer', 'fill_blank', 'true_false'];
+    return validTypes.includes(type);
   }
 
   allParts = computed(() => [...(this.assignment()?.parts || [])].sort((a, b) => a.order_index - b.order_index));
@@ -1022,6 +1862,51 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
 
   sortedPartQuestions(part: AssignmentPartDetail): Question[] {
     return [...part.questions].sort((a, b) => a.order_index - b.order_index);
+  }
+
+  getRubricQuestions(part: AssignmentPartDetail): Question[] {
+    return this.sortedPartQuestions(part).filter(q => this.getTypeName(q, part) === 'rubric_display');
+  }
+
+  isFirstRubric(q: Question, part: AssignmentPartDetail): boolean {
+    return this.getRubricQuestions(part)[0]?.id === q.id;
+  }
+
+  markAllRubricsRead(part: AssignmentPartDetail): void {
+    this.getRubricQuestions(part).forEach(q => this.saveAnswer(q.id, { read: true }));
+  }
+
+  allRubricsRead(part: AssignmentPartDetail): boolean {
+    return this.getRubricQuestions(part).every(q => this.isAnswered(q.id));
+  }
+
+  getRubricQuestionsGlobal(): Question[] {
+    return this.sortedQuestions().filter(q => this.getTypeName(q, null) === 'rubric_display');
+  }
+
+  getSelfEvalQuestionsGlobal(): Question[] {
+    return this.sortedQuestions().filter(q => this.getTypeName(q, null) === 'self_evaluation');
+  }
+
+  getSelfEvalOptions(): string[] {
+    const first = this.getSelfEvalQuestionsGlobal()[0];
+    return first?.question_data?.options || ['Yes', 'Partly', 'No'];
+  }
+
+  isFirstRubricGlobal(q: Question): boolean {
+    return this.getRubricQuestionsGlobal()[0]?.id === q.id;
+  }
+
+  markAllRubricsReadGlobal(): void {
+    this.getRubricQuestionsGlobal().forEach(q => this.saveAnswer(q.id, { read: true }));
+  }
+
+  allRubricsReadGlobal(): boolean {
+    return this.getRubricQuestionsGlobal().every(q => this.isAnswered(q.id));
+  }
+
+  rubricTotalWeightGlobal(): number {
+    return this.getRubricQuestionsGlobal().reduce((s, q) => s + (q.question_data?.weight ?? 0), 0);
   }
 
   getTypeName(q: Question, part: AssignmentPartDetail | null): string {
@@ -1058,6 +1943,72 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
 
   isMatchingPart(part: AssignmentPartDetail): boolean {
     return part.assignment_type_detail?.name?.toLowerCase() === 'matching';
+  }
+
+  isGlobalMatchingAssignment(): boolean {
+    return this.assignment()?.assignment_type?.name?.toLowerCase() === 'matching';
+  }
+
+  private globalMatchPoolCache: string[] | null = null;
+
+  getMatchPoolGlobal(): string[] {
+    if (!this.globalMatchPoolCache) {
+      const pool = new Set<string>();
+      this.sortedQuestions().forEach(q => {
+        if (q.correct_answer) pool.add(q.correct_answer);
+        (q.question_data?.distractors || []).forEach((d: string) => pool.add(d));
+      });
+      const arr = Array.from(pool).filter(Boolean);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      this.globalMatchPoolCache = arr;
+    }
+    return this.globalMatchPoolCache;
+  }
+
+  getDefOwnerGlobal(def: string): string | null {
+    for (const q of this.sortedQuestions()) {
+      if (this.getAnswer(q.id)?.selected === def) return q.id;
+    }
+    return null;
+  }
+
+  private assignDefGlobal(termId: string, def: string) {
+    const prevOwner = this.getDefOwnerGlobal(def);
+    if (prevOwner && prevOwner !== termId) {
+      this.answersMap.set(prevOwner, { selected: null });
+      this.answeredIds.update(s => { const ns = new Set(s); ns.delete(prevOwner); return ns; });
+      this.answeredCount.update(n => n - 1);
+    }
+    this.saveAnswer(termId, { selected: def });
+  }
+
+  onMatchDropGlobal(event: DragEvent, qId: string) {
+    event.preventDefault();
+    const def = this.matchDraggedDef();
+    this.matchDragOverTerm.set(null);
+    this.matchDraggedDef.set(null);
+    if (!def) return;
+    this.assignDefGlobal(qId, def);
+  }
+
+  onMatchDropZoneClickGlobal(qId: string) {
+    const def = this.matchSelectedDef();
+    if (!def) return;
+    this.assignDefGlobal(qId, def);
+    this.matchSelectedDef.set(null);
+  }
+
+  removeMatchedDefGlobal(qId: string, event: MouseEvent) {
+    event.stopPropagation();
+    const wasAnswered = this.answersMap.has(qId) && this.getAnswer(qId)?.selected != null;
+    this.answersMap.set(qId, { selected: null });
+    if (wasAnswered) {
+      this.answeredIds.update(s => { const ns = new Set(s); ns.delete(qId); return ns; });
+      this.answeredCount.update(n => n - 1);
+    }
   }
 
   getMatchPool(part: AssignmentPartDetail): string[] {
@@ -1183,9 +2134,28 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     this.saveAnswer(qId, { answers: updated });
   }
 
-  goalRows(q: Question): string[] {
-    const rows = q.question_data?.row_labels || [];
-    return rows.length > 0 ? rows : ['', '', '', ''];
+  dynamicGoalRows(qId: string, q: Question): string[] {
+    const saved = this.answersMap.get(qId)?.rows;
+    if (Array.isArray(saved) && saved.length > 0) return saved;
+    const initial = q.question_data?.row_labels as string[] || [];
+    return initial.length > 0 ? [...initial] : ['', '', '', ''];
+  }
+
+  addGoalRow(qId: string, q: Question) {
+    const rows = [...this.dynamicGoalRows(qId, q), ''];
+    this.saveAnswerDebounced(qId, { rows });
+  }
+
+  removeGoalRow(qId: string, idx: number, q: Question) {
+    const rows = this.dynamicGoalRows(qId, q).filter((_, i) => i !== idx);
+    this.saveAnswerDebounced(qId, { rows: rows.length > 0 ? rows : [''] });
+  }
+
+  onGoalRowInput(qId: string, idx: number, event: Event, q: Question) {
+    const val = (event.target as HTMLInputElement).value;
+    const rows = [...this.dynamicGoalRows(qId, q)];
+    rows[idx] = val;
+    this.saveAnswerDebounced(qId, { rows });
   }
 
   getGoalAnswer(qId: string, idx: number): string {
@@ -1194,8 +2164,9 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
 
   onGoalAnswer(qId: string, idx: number, event: Event, total: number) {
     const val = (event.target as HTMLInputElement).value;
-    const current = this.answersMap.get(qId)?.rows || {};
-    const updated = { ...current, [idx]: val };
+    const current = this.answersMap.get(qId)?.rows || [];
+    const updated = Array.isArray(current) ? [...current] : [];
+    updated[idx] = val;
     this.saveAnswerDebounced(qId, { rows: updated });
   }
 
@@ -1367,6 +2338,7 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     }).subscribe(({ assignment, attempts }) => {
       if (!assignment) { this.phase.set('error'); return; }
       this.assignment.set(assignment);
+      this.buildBreadcrumbs(assignment);
 
       const list: any[] = Array.isArray(attempts) ? attempts : (attempts?.results || []);
       const submitted = list.find((a: any) => a.submitted_at);
@@ -1482,6 +2454,29 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     if (!attempt || this.submitting()) return;
     this.submitting.set(true);
 
+    const aiQuestions = this.collectAiQuestions();
+
+    if (aiQuestions.length === 0) {
+      this.doSubmit(attempt);
+      return;
+    }
+
+    this.aiGrading.set(true);
+    const tasks: Observable<void>[] = aiQuestions.map(({ q, part }) =>
+      this.gradeOneQuestion(attempt.id, q, part)
+    );
+
+    from(tasks).pipe(
+      concatMap(t => t),
+      toArray(),
+      catchError(() => of([]))
+    ).subscribe(() => {
+      this.aiGrading.set(false);
+      this.doSubmit(attempt);
+    });
+  }
+
+  private doSubmit(attempt: AssignmentAttempt) {
     this.http.post<AssignmentAttempt>(`${environment.apiUrl}/attempts/${attempt.id}/submit/`, {}).subscribe({
       next: (result) => {
         clearInterval(this.timerInterval);
@@ -1494,6 +2489,78 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
         alert('Yuborishda xatolik.');
       }
     });
+  }
+
+  private collectAiQuestions(): { q: Question; part: AssignmentPartDetail | null }[] {
+    const a = this.assignment();
+    if (!a) return [];
+    const result: { q: Question; part: AssignmentPartDetail | null }[] = [];
+
+    for (const part of a.parts) {
+      const graderType = part.assignment_type_detail?.grader_type ?? a.assignment_type.grader_type;
+      if (graderType !== 'ai') continue;
+      for (const q of part.questions) {
+        const typeName = this.getTypeName(q, part);
+        if ((typeName === 'short_answer' || typeName === 'essay') && this.answersMap.has(q.id)) {
+          result.push({ q, part });
+        }
+      }
+    }
+
+    const globalGraderType = a.assignment_type.grader_type;
+    if (globalGraderType === 'ai') {
+      for (const q of a.questions) {
+        const typeName = this.getTypeName(q, null);
+        if ((typeName === 'short_answer' || typeName === 'essay') && this.answersMap.has(q.id)) {
+          result.push({ q, part: null });
+        }
+      }
+    }
+
+    return result;
+  }
+
+  private gradeOneQuestion(attemptId: string, q: Question, part: AssignmentPartDetail | null): Observable<void> {
+    const typeName = this.getTypeName(q, part);
+    const answerData = this.answersMap.get(q.id);
+    const text: string = answerData?.text || '';
+    if (!text.trim()) return of(undefined as void);
+
+    const grade$: Observable<{ points_earned: number; score_breakdown: any; feedback: string }> =
+      typeName === 'essay'
+        ? this.gemini.gradeEssay(q.question_text, text).pipe(
+          map(g => ({
+            points_earned: Math.round((g.total / 4) * q.points),
+            score_breakdown: {
+              intro: g.intro, body1: g.body1,
+              body2: g.body2, conclusion: g.conclusion
+            },
+            feedback: g.feedback
+          }))
+        )
+        : this.gemini.gradeShortAnswer(q.question_text, text, q.correct_answer).pipe(
+          map(g => ({
+            points_earned: Math.round(g.score * q.points),
+            score_breakdown: { score: g.score },
+            feedback: g.feedback
+          }))
+        );
+
+    return grade$.pipe(
+      switchMap(result =>
+        this.http.post<any>(`${environment.apiUrl}/answers/`, {
+          attempt: attemptId,
+          question: q.id,
+          answer_data: answerData,
+          is_correct: result.points_earned >= q.points,
+          points_earned: result.points_earned,
+          score_breakdown: result.score_breakdown,
+          feedback: result.feedback,
+        }).pipe(catchError(() => of(null)))
+      ),
+      map(() => undefined as void),
+      catchError(() => of(undefined as void))
+    );
   }
 
   loadReview() {
@@ -1547,8 +2614,7 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     if (type === 'true_false') return ans.value === true ? 'To\'g\'ri' : ans.value === false ? 'Noto\'g\'ri' : '—';
     if (type === 'fill_blank') return (ans.answers as string[] || []).join(', ') || '—';
     if (type === 'matching') {
-      const entries = Object.entries(ans.pairs || {});
-      return entries.map(([k, v]) => `${k} → ${v}`).join('; ') || '—';
+      return ans.selected || '—';
     }
     if (type === 'essay' || type === 'short_answer') return ans.text || '—';
     if (type === 'video_watch') return ans.watched ? 'Ko\'rildi' : `${ans.percent ?? 0}% ko\'rildi`;

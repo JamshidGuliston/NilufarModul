@@ -176,6 +176,10 @@ const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         'STUDENT.ASSIGNMENT.PASS_THRESHOLD': '(60% required)',
         'STUDENT.ASSIGNMENT.DONE_BADGE': '✓ Assignment completed',
         'STUDENT.ASSIGNMENT.BACK_BTN': '← Back',
+        'STUDENT.ASSIGNMENT.VIEW_ANSWERS': 'View Answers',
+        'STUDENT.ASSIGNMENT.RETRY': 'Try Again →',
+        'STUDENT.ASSIGNMENT.AI_GRADING': 'AI is grading...',
+        'STUDENT.ASSIGNMENT.RETURN_TO_RESULT': '← Return to Result'
     },
     uz: {
         // Header
@@ -350,6 +354,10 @@ const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         'STUDENT.ASSIGNMENT.PASS_THRESHOLD': '(60% kerak)',
         'STUDENT.ASSIGNMENT.DONE_BADGE': '✓ Topshiriq yakunlandi',
         'STUDENT.ASSIGNMENT.BACK_BTN': '← Orqaga',
+        'STUDENT.ASSIGNMENT.VIEW_ANSWERS': 'Javoblarni ko\'rish',
+        'STUDENT.ASSIGNMENT.RETRY': 'Qayta urinish →',
+        'STUDENT.ASSIGNMENT.AI_GRADING': 'AI baholayapti...',
+        'STUDENT.ASSIGNMENT.RETURN_TO_RESULT': '← Natijaga qaytish'
     }
 };
 
