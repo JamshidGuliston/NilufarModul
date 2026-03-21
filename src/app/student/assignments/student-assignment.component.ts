@@ -2,7 +2,6 @@ import { Component, OnInit, OnDestroy, inject, signal, computed } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
-import { TranslationService } from '../../core/services/translation.service';
 import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -880,11 +879,11 @@ interface BreadcrumbItem { label: string; url?: string; }
                 @if (aiGrading()) {
                   <div class="ai-grading-indicator">
                     <div class="ai-spinner"></div>
-                    <span>AI javoblarni baholayapti...</span>
+                    <span>AI tekshiruvidan o'tkazilmoqda...</span>
                   </div>
                 }
                 <button class="btn-submit" [disabled]="submitting() || aiGrading()" (click)="submitAttempt()">
-                  {{ aiGrading() ? ('STUDENT.ASSIGNMENT.AI_GRADING' | translate) : submitting() ? ('STUDENT.ASSIGNMENT.SUBMITTING' | translate) : ('STUDENT.ASSIGNMENT.SUBMIT' | translate) }}
+                  {{ aiGrading() ? "AI tekshirmoqda..." : submitting() ? "Yuborilmoqda..." : "Topshiriqni yakunlash" }}
                 </button>
               </div>
             </div>
@@ -892,8 +891,8 @@ interface BreadcrumbItem { label: string; url?: string; }
           @case ('submitted') {
             <div class="result-card">
               @if (assignment()!.total_points > 0 && showPointsFor(assignment()!.assignment_type?.name)) {
-                <div class="result-icon">{{ attempt()!.is_passed ? '🎉' : '📚' }}</div>
-                <h2>{{ attempt()!.is_passed ? ('STUDENT.ASSIGNMENT.RESULT_PASS' | translate) : ('STUDENT.ASSIGNMENT.RESULT_FAIL' | translate) }}</h2>
+                <div class="result-icon">{{ attempt()?.is_passed ? '🎉' : '📚' }}</div>
+                <h2>{{ attempt()?.is_passed ? ('STUDENT.ASSIGNMENT.RESULT_PASS' | translate) : ('STUDENT.ASSIGNMENT.RESULT_FAIL' | translate) }}</h2>
                 <div class="result-score">
                   <span class="score-num">{{ attempt()!.score ?? 0 }}</span>
                   <span class="score-max">/ {{ attempt()!.max_score }}</span>
@@ -2451,12 +2450,12 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
 
   submitAttempt() {
     const attempt = this.attempt();
-    if (!attempt || this.submitting()) return;
-    this.submitting.set(true);
+    if (!attempt || this.submitting() || this.aiGrading()) return;
 
     const aiQuestions = this.collectAiQuestions();
 
     if (aiQuestions.length === 0) {
+      this.submitting.set(true);
       this.doSubmit(attempt);
       return;
     }
@@ -2472,6 +2471,7 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
       catchError(() => of([]))
     ).subscribe(() => {
       this.aiGrading.set(false);
+      this.submitting.set(true);
       this.doSubmit(attempt);
     });
   }
@@ -2547,8 +2547,9 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
         );
 
     return grade$.pipe(
-      switchMap(result =>
-        this.http.post<any>(`${environment.apiUrl}/answers/`, {
+      switchMap(result => {
+        console.log(`[AI Grade] q=${q.id} type=${typeName}`, result);
+        return this.http.post<any>(`${environment.apiUrl}/answers/`, {
           attempt: attemptId,
           question: q.id,
           answer_data: answerData,
@@ -2556,10 +2557,10 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
           points_earned: result.points_earned,
           score_breakdown: result.score_breakdown,
           feedback: result.feedback,
-        }).pipe(catchError(() => of(null)))
-      ),
+        }).pipe(catchError(err => { console.error('[AI Grade] save xatosi:', err); return of(null); }));
+      }),
       map(() => undefined as void),
-      catchError(() => of(undefined as void))
+      catchError(err => { console.error('[AI Grade] xatolik:', err); return of(undefined as void); })
     );
   }
 

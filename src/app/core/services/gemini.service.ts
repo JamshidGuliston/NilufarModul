@@ -1,6 +1,5 @@
-import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable, map, catchError, of } from 'rxjs';
+import { Injectable } from '@angular/core';
+import { Observable, from, catchError, of, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface ShortAnswerGrade {
@@ -19,9 +18,8 @@ export interface EssayGrade {
 
 @Injectable({ providedIn: 'root' })
 export class GeminiService {
-  private http = inject(HttpClient);
   private get url() {
-    return `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-04-17:generateContent?key=${environment.geminiApiKey}`;
+    return `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${environment.geminiApiKey}`;
   }
 
   gradeShortAnswer(
@@ -29,22 +27,25 @@ export class GeminiService {
     studentAnswer: string,
     correctHint?: string
   ): Observable<ShortAnswerGrade> {
-    const prompt = `You are a strict English language teacher grading a student's short answer.
+    const prompt = `Siz tajribali AI baholash mutaxassisi (AI grading specialist) va til o'qituvchisiz. O'quvchining qisqa javobini baholang.
 
-Question: ${questionText}
-${correctHint ? `Expected answer / key: ${correctHint}` : ''}
-Student answer: "${studentAnswer}"
+Topshiriq / Savol: ${questionText}
+${correctHint ? `Kutilayotgan javob (kalit): ${correctHint}` : ''}
+O'quvchi javobi: "${studentAnswer}"
 
-STRICT scoring rules — apply these in order:
-1. Score 0 immediately if the answer is: random characters, gibberish, keyboard mashing, a single irrelevant word, or completely unrelated to the question topic.
-2. Score 0 if the answer is blank or just punctuation.
-3. Score 0.5 if the answer shows the right general idea but is incomplete, vague, or has notable errors.
-4. Score 1 ONLY if the answer is clearly correct and directly answers the question.
+QAT'IY BAHOLASH MEZONI:
+1. Agar javob tasodifiy harflar (jibberish), savolga umuman aloqasi yo'q bo'lsa yoki bo'sh bo'lsa -> score: 0
+2. Agar javobda ozgina to'g'ri fikr bo'lsa-yu, ammo xatoliklar ko'p yoki to'liq bo'lmasa -> score: 0.5
+3. Agar javob aniq va to'g'ri bo'lsa -> score: 1
 
-Be very strict: do NOT give credit for answers that merely look like words but show no understanding of the question.
+Sizning vazifangiz shunchaki baho qo'yish emas, balki foydali va tushunarli feedback (qayta aloqa) berishdir.
+Feedback o'zbek tilida bo'lishi, nega bunday baho qo'yilgani va xatosi (agar bo'lsa) qanday to'g'irlanishi haqida aniq ko'rsatma berishi kerak.
 
-Reply ONLY with valid JSON (no markdown):
-{"score": 0 | 0.5 | 1, "feedback": "<2-3 sentences in Uzbek: explain why this score was given, what mistake was made (if any), and one piece of advice>"}`;
+Quyidagi JSON formatida javob bering:
+{
+  "score": <0, 0.5 yoki 1>,
+  "feedback": "<2-3 ta gapdan iborat izoh va maslahat>"
+}`;
 
     return this.callGemini(prompt).pipe(
       map(text => {
@@ -61,24 +62,33 @@ Reply ONLY with valid JSON (no markdown):
     questionText: string,
     studentAnswer: string
   ): Observable<EssayGrade> {
-    const prompt = `You are a strict English essay grader. Grade each section of the student's essay.
+    const prompt = `Siz malakali AI insho tekshiruvchi mutaxassissiz. O'quvchining yozgan inshosi (yoki matni)ni kesimlarga bo'lib baholang.
 
-Essay prompt / topic: ${questionText}
-Student essay:
+Topshiriq / Mavzu: ${questionText}
+
+O'quvchi javobi:
 """
 ${studentAnswer}
 """
 
-If the entire essay is gibberish, random characters, or completely off-topic, give 0 for all sections.
+Agar butun matn tasodifiy harflar, mantiqsiz so'zlar yoki mavzudan umuman tashqarida bo'lsa, barcha qismlarga 0 bering.
 
-Grade each section strictly:
-- intro      (0 = missing/gibberish/off-topic, 0.5 = present but weak, 1 = clear & effective)
-- body1      (0 = missing/gibberish/off-topic, 0.5 = present but underdeveloped, 1 = well-argued)
-- body2      (0 = missing/gibberish/off-topic, 0.5 = present but underdeveloped, 1 = well-argued)
-- conclusion (0 = missing/gibberish/off-topic, 0.5 = present but weak, 1 = strong & conclusive)
+Har bir qismni qat'iy baholang:
+- intro (Kirish): 0 = yo'q/mantiqsiz, 0.5 = bor lekin zaif, 1 = aniq va samarali
+- body1 (Asosiy qism 1): 0 = yo'q/mantiqsiz, 0.5 = bor lekin rivojlanmagan, 1 = yaxshi dalillangan
+- body2 (Asosiy qism 2): 0 = yo'q/mantiqsiz, 0.5 = bor lekin rivojlanmagan, 1 = yaxshi dalillangan
+- conclusion (Xulosa): 0 = yo'q/mantiqsiz, 0.5 = bor lekin zaif, 1 = kuchli va xulosalangan
 
-Reply ONLY with valid JSON (no markdown):
-{"intro": 0|0.5|1, "body1": 0|0.5|1, "body2": 0|0.5|1, "conclusion": 0|0.5|1, "feedback": "<3-4 sentences in Uzbek: what was done well, what mistakes were made, and concrete advice for improvement>"}`;
+Feedback o'zbek tilida yozilsin. Nima yaxshi chiqqani, qanday xatolar borligi va qanday qilib yaxshilash mumkinligi haqida maslahat bering.
+
+Quyidagi JSON formatida javob bering:
+{
+  "intro": <0, 0.5, 1>,
+  "body1": <0, 0.5, 1>,
+  "body2": <0, 0.5, 1>,
+  "conclusion": <0, 0.5, 1>,
+  "feedback": "<matnli izoh va maslahat>"
+}`;
 
     return this.callGemini(prompt).pipe(
       map(text => {
@@ -106,21 +116,43 @@ Reply ONLY with valid JSON (no markdown):
   }
 
   private callGemini(prompt: string): Observable<string> {
-    return this.http.post<any>(this.url, {
+    const body = JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 512 }
-    }).pipe(
-      map(res => res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}'),
-      catchError(() => of('{}'))
+      generationConfig: { temperature: 0.1, maxOutputTokens: 2048 }
+    });
+    return from(
+      fetch(this.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        referrerPolicy: 'no-referrer',
+        body
+      }).then(r => r.json()).then(res => {
+        const text = res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        console.log('[Gemini raw]', text);
+        return text;
+      })
+    ).pipe(
+      catchError(err => {
+        console.error('Gemini xatosi:', err);
+        return of('{}');
+      })
     );
   }
 
   private extractJson(text: string): any {
     try {
-      const match = text.match(/\{[\s\S]*\}/);
-      return match ? JSON.parse(match[0]) : {};
+      // Try direct parse first (JSON mode)
+      return JSON.parse(text.trim());
     } catch {
-      return {};
+      try {
+        // Extract from markdown code block or raw text
+        const match = text.match(/```(?:json)?\s*([\s\S]*?)```/) || text.match(/(\{[\s\S]*\})/);
+        const raw = match ? (match[1] || match[0]) : null;
+        return raw ? JSON.parse(raw.trim()) : {};
+      } catch {
+        console.error('[Gemini] JSON parse xatoligi:', text);
+        return {};
+      }
     }
   }
 }
