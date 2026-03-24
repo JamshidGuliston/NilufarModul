@@ -4,11 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-teacher-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   template: `
     <div class="login-wrapper">
       <div class="login-card">
@@ -22,16 +24,16 @@ import { environment } from '../../../environments/environment';
           </div>
           <div class="logo-text">
             <span class="logo-main">LinguaSkill</span>
-            <span class="logo-sub">O'qituvchi paneli</span>
+            <span class="logo-sub">{{ 'TEACHER.LOGIN.TEACHER_PANEL' | translate }}</span>
           </div>
         </div>
 
-        <h2>Kirish</h2>
-        <p class="subtitle">Email va parolingizni kiriting</p>
+        <h2>{{ 'TEACHER.LOGIN.LOGIN_TITLE' | translate }}</h2>
+        <p class="subtitle">{{ 'TEACHER.LOGIN.LOGIN_SUBTITLE' | translate }}</p>
 
         <form (ngSubmit)="onSubmit()">
           <div class="field">
-            <label for="email">Email</label>
+            <label for="email">{{ 'TEACHER.LOGIN.EMAIL_LABEL' | translate }}</label>
             <input
               id="email"
               type="email"
@@ -44,7 +46,7 @@ import { environment } from '../../../environments/environment';
           </div>
 
           <div class="field">
-            <label for="password">Parol</label>
+            <label for="password">{{ 'TEACHER.LOGIN.PASSWORD_LABEL' | translate }}</label>
             <div class="input-wrap">
               <input
                 id="password"
@@ -88,9 +90,9 @@ import { environment } from '../../../environments/environment';
           >
             @if (loading()) {
               <span class="spinner"></span>
-              Tekshirilmoqda...
+              {{ 'TEACHER.LOGIN.CHECKING' | translate }}
             } @else {
-              Kirish
+              {{ 'TEACHER.LOGIN.LOGIN_BTN' | translate }}
             }
           </button>
         </form>
@@ -264,7 +266,7 @@ export class TeacherLoginComponent {
   error = signal('');
   showPassword = signal(false);
 
-  constructor(private auth: AuthService, private router: Router) {
+  constructor(private auth: AuthService, private router: Router, private tr: TranslationService) {
     // Production da login sahifasi ko'rinmaydi
     if (environment.production || auth.isLoggedIn()) {
       this.router.navigate(['/teacher/dashboard']);
@@ -285,13 +287,13 @@ export class TeacherLoginComponent {
       error: (err) => {
         this.loading.set(false);
         if (err.status === 401) {
-          this.error.set('Email yoki parol noto\'g\'ri.');
+          this.error.set(this.tr.translate('TEACHER.LOGIN.ERR_CREDENTIALS'));
         } else if (err.status === 400) {
-          this.error.set(err.error?.detail || 'Ma\'lumotlar noto\'g\'ri.');
+          this.error.set(err.error?.detail || this.tr.translate('TEACHER.LOGIN.ERR_DATA'));
         } else if (err.status === 0) {
-          this.error.set('Server bilan bog\'lanib bo\'lmadi.');
+          this.error.set(this.tr.translate('TEACHER.LOGIN.ERR_SERVER'));
         } else {
-          this.error.set('Xatolik yuz berdi. Qayta urinib ko\'ring.');
+          this.error.set(this.tr.translate('TEACHER.LOGIN.ERR_DEFAULT'));
         }
       }
     });

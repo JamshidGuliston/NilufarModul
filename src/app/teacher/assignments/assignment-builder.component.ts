@@ -8,6 +8,8 @@ import { QuestionService } from '../../core/services/question.service';
 import { AssignmentDetail, AssignmentPartDetail, AssignmentType, Question } from '../../core/models/models';
 import { RichTextEditorComponent } from '../../shared/rich-text-editor.component';
 import { DiscussionChatComponent } from '../discussions/discussion-chat.component';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 interface McqOption { text: string; }
 interface EssayRubric { criterion: string; max_points: number; }
@@ -16,7 +18,7 @@ interface EssayRubric { criterion: string; max_points: number; }
 @Component({
   selector: 'app-assignment-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule, RichTextEditorComponent, DiscussionChatComponent],
+  imports: [CommonModule, FormsModule, RichTextEditorComponent, DiscussionChatComponent, TranslatePipe],
   template: `
     @if (toast()) {
       <div class="toast" [class.error]="toastError()">{{ toast() }}</div>
@@ -89,7 +91,7 @@ interface EssayRubric { criterion: string; max_points: number; }
     <div class="page">
       <!-- Breadcrumb -->
       <nav class="breadcrumb">
-        <span class="bc-item" (click)="router.navigate(['/teacher/dashboard'])">Modullar</span>
+        <span class="bc-item" (click)="router.navigate(['/teacher/dashboard'])">{{ 'TEACHER.MODULES' | translate }}</span>
         @if (moduleName) {
           <span class="bc-sep">›</span>
           <span class="bc-item" (click)="router.navigate(['/teacher/modules', moduleId, 'lessons'])">{{ moduleName }}</span>
@@ -111,7 +113,7 @@ interface EssayRubric { criterion: string; max_points: number; }
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
-            Darsga qaytish
+            {{ 'TEACHER.BACK_TO_LESSON' | translate }}
           </button>
           @if (assignment()) {
             <div>
@@ -122,11 +124,11 @@ interface EssayRubric { criterion: string; max_points: number; }
                 </span>
               </div>
               <div class="asgn-meta">
-                <span>🏆 {{ totalPoints() }} / {{ assignment()!.total_points }} ball</span>
-                <span>📦 {{ assignment()!.parts.length }} part</span>
-                <span>❓ {{ totalQuestionsCount() }} savol</span>
+                <span>🏆 {{ totalPoints() }} / {{ assignment()!.total_points }} {{ 'TEACHER.POINTS' | translate }}</span>
+                <span>📦 {{ assignment()!.parts.length }} {{ 'TEACHER.PART' | translate }}</span>
+                <span>❓ {{ totalQuestionsCount() }} {{ 'TEACHER.QUESTIONS_COUNT' | translate }}</span>
                 @if (assignment()!.time_limit) {
-                  <span>⏱️ {{ assignment()!.time_limit }} min</span>
+                  <span>⏱️ {{ assignment()!.time_limit }} {{ 'TEACHER.MINS' | translate }}</span>
                 }
               </div>
             </div>
@@ -162,9 +164,9 @@ interface EssayRubric { criterion: string; max_points: number; }
                 </div>
               </div>
               <div class="part-header-right">
-                <span class="part-q-count">{{ part.questions.length }} savol</span>
-                <button class="action-btn" title="Tahrirlash" (click)="editPart(part)">✏️</button>
-                <button class="action-btn" title="O'chirish" (click)="deletePart(part)">🗑️</button>
+                <span class="part-q-count">{{ part.questions.length }} {{ 'TEACHER.QUESTIONS_COUNT' | translate }}</span>
+                <button class="action-btn" [title]="'TEACHER.EDIT' | translate" (click)="editPart(part)">✏️</button>
+                <button class="action-btn" [title]="'TEACHER.DELETE' | translate" (click)="deletePart(part)">🗑️</button>
               </div>
             </div>
 
@@ -197,10 +199,10 @@ interface EssayRubric { criterion: string; max_points: number; }
                       <span class="q-num">{{ qi + 1 }}</span>
                       <span class="q-text" [innerHTML]="q.question_text || ''"></span>
                       <div class="q-actions">
-                        <span class="badge badge-purple">{{ q.points }} ball</span>
-                        @if (isDiscussion(part.assignment_type_detail || assignment()!.assignment_type)) {
-                          <button class="action-btn discuss-btn" title="Chatni ko'rish" (click)="openDiscussion(q)">💬</button>
-                        }
+                      <span class="badge badge-purple">{{ q.points }} {{ 'TEACHER.POINTS' | translate }}</span>
+                      @if (isDiscussion(part.assignment_type_detail || assignment()!.assignment_type)) {
+                        <button class="action-btn discuss-btn" [title]="'TEACHER.VIEW_DISCUSSION' | translate" (click)="openDiscussion(q)">💬</button>
+                      }
                         <button class="action-btn" (click)="editQuestion(q, part.id)">✏️</button>
                         <button class="action-btn" (click)="deleteQuestion(q)">🗑️</button>
                       </div>
@@ -219,7 +221,7 @@ interface EssayRubric { criterion: string; max_points: number; }
             <!-- Add question to this part -->
             @if (!(showForm() && selectedPartId() === part.id)) {
               <button class="add-question-btn" (click)="openForm(part.id)">
-                <span>+</span> Bu partga savol qo'shish
+                <span>+</span> {{ 'TEACHER.ADD_Q_TO_PART' | translate }}
               </button>
             }
 
@@ -237,7 +239,7 @@ interface EssayRubric { criterion: string; max_points: number; }
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
-          Part qo'shish
+          {{ 'TEACHER.ADD_PART' | translate }}
         </button>
 
         <!-- Partless questions section -->
@@ -245,9 +247,9 @@ interface EssayRubric { criterion: string; max_points: number; }
           <div class="section-header">
             <h2>
               @if (assignment()!.parts.length > 0) {
-                Partga biriktirilmagan savollar
+                {{ 'TEACHER.UNASSIGNED_QUESTIONS' | translate }}
               } @else {
-                Savollar
+                {{ 'TEACHER.QUESTIONS' | translate }}
               }
               ({{ assignment()!.questions.length }})
             </h2>
@@ -284,9 +286,9 @@ interface EssayRubric { criterion: string; max_points: number; }
                     <span class="q-num">{{ qi + 1 }}</span>
                     <span class="q-text" [innerHTML]="q.question_text || ''"></span>
                     <div class="q-actions">
-                      <span class="badge badge-purple">{{ q.points }} ball</span>
+                      <span class="badge badge-purple">{{ q.points }} {{ 'TEACHER.POINTS' | translate }}</span>
                       @if (isDiscussion(assignment()!.assignment_type)) {
-                        <button class="action-btn discuss-btn" title="Chatni ko'rish" (click)="openDiscussion(q)">💬</button>
+                        <button class="action-btn discuss-btn" [title]="'TEACHER.VIEW_DISCUSSION' | translate" (click)="openDiscussion(q)">💬</button>
                       }
                       <button class="action-btn" (click)="editQuestion(q, null)">✏️</button>
                       <button class="action-btn" (click)="deleteQuestion(q)">🗑️</button>
@@ -305,7 +307,7 @@ interface EssayRubric { criterion: string; max_points: number; }
 
           @if (!(showForm() && selectedPartId() === null)) {
             <button class="add-question-btn" (click)="openForm(null)">
-              <span>+</span> Savol qo'shish
+              <span>+</span> {{ 'TEACHER.ADD_QUESTION' | translate }}
             </button>
           }
 
@@ -322,21 +324,21 @@ interface EssayRubric { criterion: string; max_points: number; }
     <ng-template #questionFormTpl>
       <div class="form-header">
         <div>
-          <h3>{{ editingQuestion() ? 'Savolni tahrirlash' : 'Yangi savol' }}</h3>
+          <h3>{{ editingQuestion() ? ('TEACHER.EDIT_QUESTION' | translate) : ('TEACHER.NEW_QUESTION' | translate) }}</h3>
           @if (activeTypeName()) {
             <span class="form-type-label">Tur: {{ activeTypeName() }}</span>
           }
         </div>
-        <button class="btn-ghost-sm" (click)="cancelForm()">Bekor qilish</button>
+        <button class="btn-ghost-sm" (click)="cancelForm()">{{ 'TEACHER.CANCEL' | translate }}</button>
       </div>
 
       <div class="qform">
         <!-- Question text -->
         <div class="field">
-          <label>Savol matni</label>
+          <label>{{ 'TEACHER.QUESTION_TEXT' | translate }}</label>
           <app-rich-text
             [(value)]="qForm.question_text"
-            placeholder="Savol matni..."
+            [placeholder]="'TEACHER.QUESTION_TEXT_PLACEHOLDER' | translate"
             minHeight="80px">
           </app-rich-text>
         </div>
@@ -345,13 +347,13 @@ interface EssayRubric { criterion: string; max_points: number; }
         @switch (activeTypeName()) {
           @case ('multiple_choice') {
             <div class="field">
-              <label>Variantlar (min 2, max 6)</label>
+              <label>{{ 'TEACHER.OPTIONS_MINMAX' | translate }}</label>
               <div class="options-list">
                 @for (opt of mcqOptions; track $index; let i = $index) {
                   <div class="option-row">
                     <input type="radio" [name]="'mcq_correct'" [value]="i"
-                      [(ngModel)]="mcqCorrectIndex" title="To'g'ri javob">
-                    <input type="text" [(ngModel)]="opt.text" placeholder="Variant {{ i + 1 }}">
+                      [(ngModel)]="mcqCorrectIndex" [title]="'TEACHER.CORRECT_ANSWER' | translate">
+                    <input type="text" [(ngModel)]="opt.text" [placeholder]="('TEACHER.OPTION' | translate) + ' ' + (i + 1)">
                     @if (mcqOptions.length > 2) {
                       <button class="remove-btn" (click)="removeMcqOption(i)">✕</button>
                     }
@@ -359,20 +361,20 @@ interface EssayRubric { criterion: string; max_points: number; }
                 }
               </div>
               @if (mcqOptions.length < 6) {
-                <button class="add-opt-btn" (click)="addMcqOption()">+ Variant qo'shish</button>
+                <button class="add-opt-btn" (click)="addMcqOption()">{{ 'TEACHER.ADD_OPTION' | translate }}</button>
               }
             </div>
           }
 
           @case ('true_false') {
             <div class="field">
-              <label>To'g'ri javob</label>
+              <label>{{ 'TEACHER.CORRECT_ANSWER' | translate }}</label>
               <div class="radio-group">
                 <label class="radio-label">
-                  <input type="radio" [(ngModel)]="tfAnswer" [value]="true" name="tf"> Ha (True)
+                  <input type="radio" [(ngModel)]="tfAnswer" [value]="true" name="tf"> {{ 'TEACHER.YES_TRUE' | translate }}
                 </label>
                 <label class="radio-label">
-                  <input type="radio" [(ngModel)]="tfAnswer" [value]="false" name="tf"> Yo'q (False)
+                  <input type="radio" [(ngModel)]="tfAnswer" [value]="false" name="tf"> {{ 'TEACHER.NO_FALSE' | translate }}
                 </label>
               </div>
             </div>
@@ -381,11 +383,11 @@ interface EssayRubric { criterion: string; max_points: number; }
           @case ('video_watch') {
             <div class="field-row">
               <div class="field full">
-                <label>Video URL</label>
-                <input type="url" [(ngModel)]="videoUrl" placeholder="https://youtube.com/...">
+                <label>{{ 'TEACHER.VIDEO_URL' | translate }}</label>
+                <input type="url" [(ngModel)]="videoUrl" [placeholder]="'TEACHER.VIDEO_URL_PLACEHOLDER' | translate">
               </div>
               <div class="field" style="min-width:140px">
-                <label>Davomiyligi (min)</label>
+                <label>{{ 'TEACHER.DURATION_MINS' | translate }}</label>
                 <input type="number" [(ngModel)]="videoDuration" min="0">
               </div>
             </div>
@@ -393,10 +395,10 @@ interface EssayRubric { criterion: string; max_points: number; }
 
           @case ('reading') {
             <div class="field">
-              <label>O'qish uchun matn</label>
+              <label>{{ 'TEACHER.READING_TEXT' | translate }}</label>
               <app-rich-text
                 [(value)]="readingContent"
-                placeholder="O'qish matni shu yerga kiriting..."
+                [placeholder]="'TEACHER.READING_PLACEHOLDER' | translate"
                 minHeight="200px"
                 [showWordCount]="true">
               </app-rich-text>
@@ -406,47 +408,47 @@ interface EssayRubric { criterion: string; max_points: number; }
           @case ('essay') {
             <div class="field-row">
               <div class="field">
-                <label>Minimal so'zlar</label>
+                <label>{{ 'TEACHER.MIN_WORDS' | translate }}</label>
                 <input type="number" [(ngModel)]="essayMinWords" min="0">
               </div>
               <div class="field">
-                <label>Maksimal so'zlar</label>
+                <label>{{ 'TEACHER.MAX_WORDS' | translate }}</label>
                 <input type="number" [(ngModel)]="essayMaxWords" min="0">
               </div>
             </div>
             <div class="field">
-              <label>Baholash rubrikasi</label>
+              <label>{{ 'TEACHER.GRADING_RUBRIC' | translate }}</label>
               @for (r of essayRubric; track $index; let i = $index) {
                 <div class="rubric-row">
-                  <input type="text" [(ngModel)]="r.criterion" placeholder="Mezon nomi" style="flex:1">
-                  <input type="number" [(ngModel)]="r.max_points" placeholder="Ball" style="width:80px" min="0">
+                  <input type="text" [(ngModel)]="r.criterion" [placeholder]="'TEACHER.CRITERION_NAME' | translate" style="flex:1">
+                  <input type="number" [(ngModel)]="r.max_points" [placeholder]="'TEACHER.POINTS_LABEL' | translate" style="width:80px" min="0">
                   <button class="remove-btn" (click)="removeRubric(i)">✕</button>
                 </div>
               }
-              <button class="add-opt-btn" (click)="addRubric()">+ Mezon qo'shish</button>
+              <button class="add-opt-btn" (click)="addRubric()">{{ 'TEACHER.ADD_CRITERION' | translate }}</button>
             </div>
           }
 
           @case ('fill_blank') {
             <div class="field">
-              <label>Shablon (bo'sh joylar uchun ___ ishlating)</label>
+              <label>{{ 'TEACHER.TEMPLATE_HINT' | translate }}</label>
               <textarea [(ngModel)]="fillBlankTemplate" rows="2"
-                placeholder="Men ___ o'qitaman va ___ sevaraman."></textarea>
+                [placeholder]="'TEACHER.TEMPLATE_PLACEHOLDER' | translate"></textarea>
             </div>
             <div class="field">
-              <label>To'g'ri javoblar (vergul bilan ajrating)</label>
-              <input type="text" [(ngModel)]="fillBlankAnswers" placeholder="matematika, sport">
+              <label>{{ 'TEACHER.ANSWERS_HINT' | translate }}</label>
+              <input type="text" [(ngModel)]="fillBlankAnswers" [placeholder]="'TEACHER.ANSWERS_PLACEHOLDER' | translate">
             </div>
           }
 
           @case ('short_answer') {
             <div class="field-row">
               <div class="field" style="min-width:140px">
-                <label>Maksimal so'zlar</label>
+                <label>{{ 'TEACHER.MAX_WORDS' | translate }}</label>
                 <input type="number" [(ngModel)]="shortAnswerMaxWords" min="1" max="500">
               </div>
               <div class="field" style="min-width:120px">
-                <label>Til</label>
+                <label>{{ 'TEACHER.LANGUAGE' | translate }}</label>
                 <select [(ngModel)]="shortAnswerLanguage">
                   <option value="en">English</option>
                   <option value="uz">O'zbek</option>
@@ -620,19 +622,19 @@ interface EssayRubric { criterion: string; max_points: number; }
         <!-- Points & explanation -->
         <div class="field-row">
           <div class="field" style="min-width:120px">
-            <label>Ball</label>
+            <label>{{ 'TEACHER.POINTS_LABEL' | translate }}</label>
             <input type="number" [(ngModel)]="qForm.points" min="0">
           </div>
           <div class="field full">
-            <label>Tushuntirish (ixtiyoriy)</label>
-            <input type="text" [(ngModel)]="qForm.explanation" placeholder="To'g'ri javob izohi...">
+            <label>{{ 'TEACHER.EXPLANATION' | translate }}</label>
+            <input type="text" [(ngModel)]="qForm.explanation" [placeholder]="'TEACHER.EXPLANATION_PLACEHOLDER' | translate">
           </div>
         </div>
 
         <div class="form-actions">
-          <button class="btn-ghost" (click)="cancelForm()">Bekor qilish</button>
+          <button class="btn-ghost" (click)="cancelForm()">{{ 'TEACHER.CANCEL' | translate }}</button>
           <button class="btn-primary" (click)="saveQuestion()" [disabled]="savingQ()">
-            @if (savingQ()) { Saqlanmoqda... } @else { Saqlash }
+            @if (savingQ()) { {{ 'TEACHER.SAVING' | translate }}... } @else { {{ 'TEACHER.SAVE' | translate }} }
           </button>
         </div>
       </div>
@@ -923,6 +925,7 @@ export class AssignmentBuilderComponent implements OnInit {
   private questionService = inject(QuestionService);
   private route = inject(ActivatedRoute);
   router = inject(Router);
+  private tr = inject(TranslationService);
 
   assignmentId = '';
   moduleId = '';
@@ -1016,7 +1019,7 @@ export class AssignmentBuilderComponent implements OnInit {
     this.loading.set(true);
     this.assignmentService.getDetail(this.assignmentId).subscribe({
       next: (a) => { this.assignment.set(a); this.loading.set(false); },
-      error: () => { this.error.set('Topshiriqni yuklashda xatolik.'); this.loading.set(false); }
+      error: () => { this.error.set(this.tr.translate('TEACHER.ASSIGNMENT_LOAD_ERR')); this.loading.set(false); }
     });
   }
 
@@ -1081,10 +1084,10 @@ export class AssignmentBuilderComponent implements OnInit {
   }
 
   deletePart(part: AssignmentPartDetail) {
-    if (!confirm(`"${part.title}" partni o'chirishni tasdiqlaysizmi? Ichidagi savollar ham o'chadi!`)) return;
+    if (!confirm(this.tr.translate('TEACHER.CONFIRM_DELETE_PART').replace('{title}', part.title))) return;
     this.partService.delete(part.id).subscribe({
-      next: () => { this.showToast('Part o\'chirildi!'); this.loadAll(); },
-      error: () => this.showToast('O\'chirishda xatolik!', true)
+      next: () => { this.showToast(this.tr.translate('TEACHER.PART_DELETED')); this.loadAll(); },
+      error: () => this.showToast(this.tr.translate('TEACHER.DELETE_ERR'), true)
     });
   }
 
@@ -1271,10 +1274,10 @@ export class AssignmentBuilderComponent implements OnInit {
   }
 
   deleteQuestion(q: Question) {
-    if (!confirm('Savolni o\'chirishni tasdiqlaysizmi?')) return;
+    if (!confirm(this.tr.translate('TEACHER.CONFIRM_DELETE_QUESTION'))) return;
     this.questionService.delete(q.id).subscribe({
-      next: () => { this.showToast('Savol o\'chirildi!'); this.loadAll(); },
-      error: () => this.showToast('O\'chirishda xatolik!', true)
+      next: () => { this.showToast(this.tr.translate('TEACHER.QUESTION_DELETED')); this.loadAll(); },
+      error: () => this.showToast(this.tr.translate('TEACHER.DELETE_ERR'), true)
     });
   }
 

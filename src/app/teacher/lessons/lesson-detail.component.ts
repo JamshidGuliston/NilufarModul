@@ -7,11 +7,13 @@ import { AssignmentService } from '../../core/services/assignment.service';
 import { Lesson, Assignment, AssignmentType, AssignmentDetail, Question } from '../../core/models/models';
 import { RichTextEditorComponent } from '../../shared/rich-text-editor.component';
 import { DiscussionChatComponent } from '../discussions/discussion-chat.component';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-lesson-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RichTextEditorComponent, DiscussionChatComponent],
+  imports: [CommonModule, FormsModule, RichTextEditorComponent, DiscussionChatComponent, TranslatePipe],
   template: `
     @if (toast()) {
       <div class="toast" [class.error]="toastError()">{{ toast() }}</div>
@@ -20,7 +22,7 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
     <div class="page">
       <!-- Breadcrumb -->
       <nav class="breadcrumb">
-        <span class="bc-item" (click)="router.navigate(['/teacher/dashboard'])">Modullar</span>
+        <span class="bc-item" (click)="router.navigate(['/teacher/dashboard'])">{{ 'TEACHER.MODULES' | translate }}</span>
         @if (moduleName) {
           <span class="bc-sep">›</span>
           <span class="bc-item" (click)="goBack()">{{ moduleName }}</span>
@@ -61,11 +63,11 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
         @if (lesson()!.parent === null && lesson()!.has_children) {
           <div class="section">
             <div class="section-header">
-              <h2>Staglar (bosqichlar)</h2>
+              <h2>{{ 'TEACHER.STAGES_TITLE' | translate }}</h2>
             </div>
 
             @if (stages().length === 0) {
-              <div class="empty-small">Hali stage yo'q</div>
+              <div class="empty-small">{{ 'TEACHER.NO_STAGES' | translate }}</div>
             } @else {
               <div class="items-list">
                 @for (stage of stages(); track stage.id) {
@@ -80,11 +82,11 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
                       </div>
                     </div>
                     <div class="item-right">
-                      <span class="badge badge-purple">{{ stage.assignments_count }} topshiriq</span>
+                      <span class="badge badge-purple">{{ stage.assignments_count }} {{ 'TEACHER.ASSIGNMENTS_COUNT' | translate }}</span>
                       @if (stage.is_published) {
-                        <span class="badge badge-green">Chop etilgan</span>
+                        <span class="badge badge-green">{{ 'TEACHER.PUBLISHED' | translate }}</span>
                       } @else {
-                        <span class="badge badge-grey">Qoralama</span>
+                        <span class="badge badge-grey">{{ 'TEACHER.DRAFT' | translate }}</span>
                       }
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" class="chevron">
                         <polyline points="9 18 15 12 9 6"/>
@@ -99,9 +101,9 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
           <!-- Leaf lesson or stage: show assignments -->
           <div class="section">
             <div class="section-header">
-              <h2>Topshiriqlar</h2>
+              <h2>{{ 'TEACHER.ASSIGNMENTS' | translate }}</h2>
               <button class="btn-primary" (click)="openCreateAssignment()">
-                <span>+</span> Topshiriq qo'shish
+                <span>+</span> {{ 'TEACHER.ADD_ASSIGNMENT' | translate }}
               </button>
             </div>
 
@@ -113,7 +115,7 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
               </div>
             } @else if (assignments().length === 0) {
               <div class="empty-small">
-                <span>📝</span> Hali topshiriqlar yo'q. Birinchisini yarating!
+                <span>📝</span> {{ 'TEACHER.NO_ASSIGNMENTS' | translate }}
               </div>
             } @else {
               <div class="items-list">
@@ -130,7 +132,7 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
                       </div>
                       <div class="asgn-actions">
                         @if (isDiscussion(asgn)) {
-                          <button class="icon-btn disc" (click)="openDiscussion(asgn)" title="Discussion ko'rish">💬</button>
+                          <button class="icon-btn disc" (click)="openDiscussion(asgn)" [title]="'TEACHER.VIEW_DISCUSSION' | translate">💬</button>
                         }
                         <button class="icon-btn edit" (click)="openEditAssignment(asgn)">✏️</button>
                         <button class="icon-btn del" (click)="deleteAssignment(asgn)">🗑️</button>
@@ -143,16 +145,16 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
                       }
                     </div>
                     <div class="asgn-footer">
-                      <span class="meta-item">🏆 {{ asgn.total_points }} ball</span>
-                      <span class="meta-item">❓ {{ asgn.questions_count }} savol</span>
+                      <span class="meta-item">🏆 {{ asgn.total_points }} {{ 'TEACHER.POINTS' | translate }}</span>
+                      <span class="meta-item">❓ {{ asgn.questions_count }} {{ 'TEACHER.QUESTIONS_COUNT' | translate }}</span>
                       @if (asgn.time_limit) {
-                        <span class="meta-item">⏱️ {{ asgn.time_limit }} min</span>
+                        <span class="meta-item">⏱️ {{ asgn.time_limit }} {{ 'TEACHER.MINS' | translate }}</span>
                       }
-                      <span class="meta-item">🔄 {{ asgn.attempts_allowed }} urinish</span>
+                      <span class="meta-item">🔄 {{ asgn.attempts_allowed }} {{ 'TEACHER.ATTEMPTS' | translate }}</span>
                       @if (asgn.is_published) {
-                        <span class="badge badge-green">Chop etilgan</span>
+                        <span class="badge badge-green">{{ 'TEACHER.PUBLISHED' | translate }}</span>
                       } @else {
-                        <span class="badge badge-grey">Qoralama</span>
+                        <span class="badge badge-grey">{{ 'TEACHER.DRAFT' | translate }}</span>
                       }
                     </div>
                   </div>
@@ -175,32 +177,32 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
       <div class="modal-backdrop" (click)="$event.target === $event.currentTarget && closeModal()">
         <div class="modal">
           <div class="modal-header">
-            <h2>{{ editingAssignment() ? 'Topshiriqni tahrirlash' : 'Yangi topshiriq' }}</h2>
+            <h2>{{ editingAssignment() ? ('TEACHER.EDIT_ASSIGNMENT' | translate) : ('TEACHER.NEW_ASSIGNMENT' | translate) }}</h2>
             <button class="modal-close" (click)="closeModal()">✕</button>
           </div>
 
           <div class="modal-body">
             <div class="field">
-              <label>Sarlavha <span class="req">*</span></label>
-              <input type="text" [(ngModel)]="aForm.title" placeholder="Topshiriq sarlavhasi"
+              <label>{{ 'TEACHER.TITLE' | translate }} <span class="req">*</span></label>
+              <input type="text" [(ngModel)]="aForm.title" [placeholder]="'TEACHER.ASSIGNMENT_TITLE_PLACEHOLDER' | translate"
                 [class.invalid]="aFormError && !aForm.title">
               @if (aFormError && !aForm.title) {
-                <span class="field-error">Sarlavha kiritilishi shart</span>
+                <span class="field-error">{{ 'TEACHER.TITLE_REQUIRED' | translate }}</span>
               }
             </div>
             <div class="field">
-              <label>Tavsif</label>
+              <label>{{ 'TEACHER.DESCRIPTION' | translate }}</label>
               <app-rich-text
                 [(value)]="aForm.description"
-                placeholder="Topshiriq haqida..."
+                [placeholder]="'TEACHER.ASSIGNMENT_DESC_PLACEHOLDER' | translate"
                 minHeight="90px">
               </app-rich-text>
             </div>
 
             <div class="field">
-              <label>Topshiriq turi <span class="req">*</span></label>
+              <label>{{ 'TEACHER.ASSIGNMENT_TYPE' | translate }} <span class="req">*</span></label>
               @if (typesLoading()) {
-                <div class="types-loading">Turlar yuklanmoqda...</div>
+                <div class="types-loading">{{ 'TEACHER.TYPES_LOADING' | translate }}...</div>
               } @else {
                 <div class="types-grid">
                   @for (type of assignmentTypes(); track type.id) {
@@ -218,17 +220,17 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
 
             <div class="field-row">
               <div class="field half">
-                <label>Jami ball</label>
+                <label>{{ 'TEACHER.TOTAL_POINTS' | translate }}</label>
                 <input type="number" [(ngModel)]="aForm.total_points" min="0">
               </div>
               <div class="field half">
-                <label>Vaqt limiti (min)</label>
-                <input type="number" [(ngModel)]="aForm.time_limit" min="0" placeholder="Cheksiz">
+                <label>{{ 'TEACHER.TIME_LIMIT_MIN' | translate }}</label>
+                <input type="number" [(ngModel)]="aForm.time_limit" min="0" [placeholder]="'TEACHER.UNLIMITED' | translate">
               </div>
             </div>
             <div class="field-row">
               <div class="field half">
-                <label>Urinishlar soni</label>
+                <label>{{ 'TEACHER.ATTEMPTS_ALLOWED' | translate }}</label>
                 <input type="number" [(ngModel)]="aForm.attempts_allowed" min="1">
               </div>
             </div>
@@ -237,15 +239,15 @@ import { DiscussionChatComponent } from '../discussions/discussion-chat.componen
                 <div class="toggle-track">
                   <div class="toggle-thumb"></div>
                 </div>
-                <span>Chop etilgan</span>
+                <span>{{ 'TEACHER.PUBLISHED' | translate }}</span>
               </div>
             </div>
           </div>
 
           <div class="modal-footer">
-            <button class="btn-ghost" (click)="closeModal()">Bekor qilish</button>
+            <button class="btn-ghost" (click)="closeModal()">{{ 'TEACHER.CANCEL' | translate }}</button>
             <button class="btn-primary" (click)="saveAssignment()" [disabled]="saving()">
-              @if (saving()) { Saqlanmoqda... } @else { Saqlash }
+              @if (saving()) { {{ 'TEACHER.SAVING' | translate }}... } @else { {{ 'TEACHER.SAVE' | translate }} }
             </button>
           </div>
         </div>
@@ -486,6 +488,7 @@ export class LessonDetailComponent implements OnInit {
   private assignmentService = inject(AssignmentService);
   private route = inject(ActivatedRoute);
   router = inject(Router);
+  private tr = inject(TranslationService);
 
   lessonId = '';
   moduleId = '';
@@ -538,7 +541,7 @@ export class LessonDetailComponent implements OnInit {
         }
       },
       error: () => {
-        this.error.set('Darsni yuklashda xatolik.');
+        this.error.set(this.tr.translate('TEACHER.LESSON_LOAD_ERR'));
         this.loading.set(false);
       }
     });
@@ -646,29 +649,29 @@ export class LessonDetailComponent implements OnInit {
         next: () => {
           this.saving.set(false);
           this.closeModal();
-          this.showToast('Topshiriq muvaffaqiyatli yangilandi!');
+          this.showToast(this.tr.translate('TEACHER.ASSIGNMENT_UPDATED'));
           this.loadAssignments();
         },
-        error: () => { this.saving.set(false); this.showToast('Yangilashda xatolik!', true); }
+        error: () => { this.saving.set(false); this.showToast(this.tr.translate('TEACHER.UPDATE_ERR'), true); }
       });
     } else {
       this.assignmentService.create(payload).subscribe({
         next: () => {
           this.saving.set(false);
           this.closeModal();
-          this.showToast('Topshiriq muvaffaqiyatli yaratildi!');
+          this.showToast(this.tr.translate('TEACHER.ASSIGNMENT_CREATED'));
           this.loadAssignments();
         },
-        error: () => { this.saving.set(false); this.showToast('Yaratishda xatolik!', true); }
+        error: () => { this.saving.set(false); this.showToast(this.tr.translate('TEACHER.CREATE_ERR'), true); }
       });
     }
   }
 
   deleteAssignment(asgn: Assignment) {
-    if (!confirm(`"${asgn.title}" topshirig'ini o'chirishni tasdiqlaysizmi?`)) return;
+    if (!confirm(this.tr.translate('TEACHER.CONFIRM_DELETE_ASSIGNMENT').replace('{title}', asgn.title))) return;
     this.assignmentService.delete(asgn.id).subscribe({
-      next: () => { this.showToast("Topshiriq o'chirildi!"); this.loadAssignments(); },
-      error: () => this.showToast("O'chirishda xatolik!", true)
+      next: () => { this.showToast(this.tr.translate('TEACHER.ASSIGNMENT_DELETED')); this.loadAssignments(); },
+      error: () => this.showToast(this.tr.translate('TEACHER.DELETE_ERR'), true)
     });
   }
 
@@ -682,8 +685,8 @@ export class LessonDetailComponent implements OnInit {
 
   graderLabel(type: string): string {
     const map: Record<string, string> = {
-      auto: 'Avtomatik', ai: 'AI', teacher: "O'qituvchi",
-      peer: 'Tengdosh', self: "O'z-o'zi", none: 'Yo\'q'
+      auto: this.tr.translate('TEACHER.GRADER_AUTO'), ai: 'AI', teacher: this.tr.translate('TEACHER.GRADER_TEACHER'),
+      peer: this.tr.translate('TEACHER.GRADER_PEER'), self: this.tr.translate('TEACHER.GRADER_SELF'), none: this.tr.translate('TEACHER.GRADER_NONE')
     };
     return map[type] || type;
   }

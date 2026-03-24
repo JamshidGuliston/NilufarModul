@@ -5,6 +5,8 @@ import { HttpClient } from '@angular/common/http';
 import { catchError, of } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 export interface Student {
   id: string;
@@ -28,7 +30,7 @@ interface StudentForm {
 @Component({
   selector: 'app-students-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   template: `
     @if (toast()) {
       <div class="toast" [class.error]="toastError()">{{ toast() }}</div>
@@ -38,11 +40,11 @@ interface StudentForm {
       <!-- Page Header -->
       <div class="page-header">
         <div>
-          <h1>O'quvchilar</h1>
-          <p>Barcha ro'yxatdagi o'quvchilar</p>
+          <h1>{{ 'TEACHER.STUDENTS_TITLE' | translate }}</h1>
+          <p>{{ 'TEACHER.STUDENTS_SUBTITLE' | translate }}</p>
         </div>
         <button class="btn-primary" (click)="openCreate()">
-          <span>+</span> Yangi o'quvchi
+          <span>+</span> {{ 'TEACHER.NEW_STUDENT' | translate }}
         </button>
       </div>
 
@@ -55,7 +57,7 @@ interface StudentForm {
           <input
             type="text"
             class="search-input"
-            placeholder="Ism yoki email bo'yicha qidirish..."
+            [placeholder]="'TEACHER.SEARCH_STUDENT' | translate"
             [(ngModel)]="searchQuery"
           >
         </div>
@@ -67,12 +69,12 @@ interface StudentForm {
           <table class="table">
             <thead>
               <tr>
-                <th>Avatar</th>
-                <th>To'liq ism</th>
-                <th>Email</th>
-                <th>Holat</th>
-                <th>Yaratilgan sana</th>
-                <th>Amallar</th>
+                <th>{{ 'TEACHER.AVATAR' | translate }}</th>
+                <th>{{ 'TEACHER.FULL_NAME' | translate }}</th>
+                <th>{{ 'TEACHER.EMAIL' | translate }}</th>
+                <th>{{ 'TEACHER.STATUS' | translate }}</th>
+                <th>{{ 'TEACHER.CREATED_AT' | translate }}</th>
+                <th>{{ 'TEACHER.ACTIONS' | translate }}</th>
               </tr>
             </thead>
             <tbody>
@@ -92,24 +94,24 @@ interface StudentForm {
           <div class="empty-state">
             <div class="empty-icon">👥</div>
             @if (searchQuery.length > 0) {
-              <h3>Hech nima topilmadi</h3>
-              <p>"{{ searchQuery }}" bo'yicha o'quvchi topilmadi</p>
+              <h3>{{ 'TEACHER.NOT_FOUND' | translate }}</h3>
+              <p>{{ 'TEACHER.SEARCH_NO_RESULTS' | translate }}</p>
             } @else {
-              <h3>Hali o'quvchilar yo'q</h3>
-              <p>Birinchi o'quvchini qo'shing!</p>
-              <button class="btn-primary" (click)="openCreate()">+ Yangi o'quvchi qo'shish</button>
+              <h3>{{ 'TEACHER.NO_STUDENTS' | translate }}</h3>
+              <p>{{ 'TEACHER.NO_STUDENTS_SUB' | translate }}</p>
+              <button class="btn-primary" (click)="openCreate()">+ {{ 'TEACHER.ADD_STUDENT' | translate }}</button>
             }
           </div>
         } @else {
           <table class="table">
             <thead>
               <tr>
-                <th>Avatar</th>
-                <th>To'liq ism</th>
-                <th>Email</th>
-                <th>Holat</th>
-                <th>Yaratilgan sana</th>
-                <th>Amallar</th>
+                <th>{{ 'TEACHER.AVATAR' | translate }}</th>
+                <th>{{ 'TEACHER.FULL_NAME' | translate }}</th>
+                <th>{{ 'TEACHER.EMAIL' | translate }}</th>
+                <th>{{ 'TEACHER.STATUS' | translate }}</th>
+                <th>{{ 'TEACHER.CREATED_AT' | translate }}</th>
+                <th>{{ 'TEACHER.ACTIONS' | translate }}</th>
               </tr>
             </thead>
             <tbody>
@@ -124,22 +126,22 @@ interface StudentForm {
                   <td class="email-cell">{{ student.email }}</td>
                   <td>
                     @if (student.is_active) {
-                      <span class="badge badge-active">Faol</span>
+                      <span class="badge badge-active">{{ 'TEACHER.ACTIVE' | translate }}</span>
                     } @else {
-                      <span class="badge badge-inactive">Nofaol</span>
+                      <span class="badge badge-inactive">{{ 'TEACHER.INACTIVE' | translate }}</span>
                     }
                   </td>
                   <td class="date-cell">{{ formatDate(student.created_at) }}</td>
                   <td>
                     <div class="action-btns">
-                      <button class="btn-icon progress-btn" title="Progres ko'rish" (click)="openProgress(student)">📊</button>
-                      <button class="icon-btn edit" (click)="openEdit(student)" title="Tahrirlash">
+                      <button class="btn-icon progress-btn" [title]="'TEACHER.VIEW_PROGRESS' | translate" (click)="openProgress(student)">📊</button>
+                      <button class="icon-btn edit" (click)="openEdit(student)" [title]="'TEACHER.EDIT' | translate">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
                           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                         </svg>
                       </button>
-                      <button class="icon-btn delete" (click)="deleteStudent(student)" title="O'chirish">
+                      <button class="icon-btn delete" (click)="deleteStudent(student)" [title]="'TEACHER.DELETE' | translate">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
                           <polyline points="3 6 5 6 21 6"/>
                           <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
@@ -164,15 +166,15 @@ interface StudentForm {
           <div class="modal-header">
             <div>
               <h2>{{ selectedStudentForProgress()!.full_name }}</h2>
-              <p style="margin:2px 0 0;font-size:12px;color:#6b7280">{{ selectedStudentForProgress()!.email }} · Progres ko'rinishi</p>
+              <p style="margin:2px 0 0;font-size:12px;color:#6b7280">{{ selectedStudentForProgress()!.email }} · {{ 'TEACHER.PROGRESS_VIEW' | translate }}</p>
             </div>
             <button class="modal-close" (click)="closeProgress()">✕</button>
           </div>
           <div class="modal-body progress-modal-body">
             @if (loadingProgress()) {
-              <div class="prog-loading"><div class="mini-spinner"></div> Yuklanmoqda...</div>
+              <div class="prog-loading"><div class="mini-spinner"></div> {{ 'TEACHER.LOADING' | translate }}...</div>
             } @else if (studentAttempts().length === 0) {
-              <div class="prog-empty">Hali birorta topshiriq bajarilmagan.</div>
+              <div class="prog-empty">{{ 'TEACHER.STUDENT_NO_ATTEMPTS' | translate }}</div>
             } @else {
               @for (at of studentAttempts(); track at.id) {
                 <div class="attempt-row" [class.expanded]="expandedAttemptId() === at.id">
@@ -188,10 +190,10 @@ interface StudentForm {
                             {{ at.score ?? 0 }}/{{ at.max_score }} ({{ at.percentage | number:'1.0-0' }}%)
                           </span>
                         } @else {
-                          <span class="badge-done">✓ Bajarildi</span>
+                          <span class="badge-done">✓ {{ 'TEACHER.DONE' | translate }}</span>
                         }
                       } @else {
-                        <span class="badge-prog">Davom etmoqda</span>
+                        <span class="badge-prog">{{ 'TEACHER.IN_PROGRESS' | translate }}</span>
                       }
                       <span class="expand-icon">{{ expandedAttemptId() === at.id ? '▲' : '▼' }}</span>
                     </div>
@@ -200,7 +202,7 @@ interface StudentForm {
                   @if (expandedAttemptId() === at.id) {
                     <div class="attempt-detail">
                       @if (!attemptDetails()[at.id]) {
-                        <div class="prog-loading"><div class="mini-spinner"></div> Javoblar yuklanmoqda...</div>
+                        <div class="prog-loading"><div class="mini-spinner"></div> {{ 'TEACHER.LOADING_ANSWERS' | translate }}...</div>
                       } @else {
                         @for (ans of attemptDetails()[at.id].answers; track ans.id) {
                           <div class="ans-row">
@@ -212,13 +214,13 @@ interface StudentForm {
                                   {{ ans.is_correct ? '✓' : '✗' }} {{ ans.points_earned }}/{{ ans.points_earned }}
                                 </span>
                               } @else if (ans.points_earned > 0) {
-                                <span class="manual-score">{{ ans.points_earned }} ball</span>
+                                <span class="manual-score">{{ ans.points_earned }} {{ 'TEACHER.POINTS' | translate }}</span>
                               }
                             </div>
                           </div>
                         }
                         @if (attemptDetails()[at.id].answers?.length === 0) {
-                          <p style="color:#94a3b8;font-size:13px;padding:8px 0">Javoblar saqlanmagan.</p>
+                          <p style="color:#94a3b8;font-size:13px;padding:8px 0">{{ 'TEACHER.NO_ANSWERS_SAVED' | translate }}</p>
                         }
                       }
                     </div>
@@ -236,26 +238,26 @@ interface StudentForm {
       <div class="modal-backdrop" (click)="closeModal()">
         <div class="modal" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h2>{{ editingStudent() ? 'O\'quvchini tahrirlash' : 'Yangi o\'quvchi qo\'shish' }}</h2>
+            <h2>{{ editingStudent() ? ('TEACHER.EDIT_STUDENT' | translate) : ('TEACHER.ADD_STUDENT' | translate) }}</h2>
             <button class="modal-close" (click)="closeModal()">✕</button>
           </div>
 
           <div class="modal-body">
             <div class="field">
-              <label>To'liq ism <span class="req">*</span></label>
+              <label>{{ 'TEACHER.FULL_NAME' | translate }} <span class="req">*</span></label>
               <input
                 type="text"
                 [(ngModel)]="form.full_name"
-                placeholder="Familiya Ism"
+                [placeholder]="'TEACHER.FULL_NAME_PLACEHOLDER' | translate"
                 [class.invalid]="formError && !form.full_name.trim()"
               >
               @if (formError && !form.full_name.trim()) {
-                <span class="field-error">To'liq ism kiritilishi shart</span>
+                <span class="field-error">{{ 'TEACHER.FULL_NAME_REQ' | translate }}</span>
               }
             </div>
 
             <div class="field">
-              <label>Email <span class="req">*</span></label>
+              <label>{{ 'TEACHER.EMAIL' | translate }} <span class="req">*</span></label>
               <input
                 type="email"
                 [(ngModel)]="form.email"
@@ -263,35 +265,35 @@ interface StudentForm {
                 [class.invalid]="formError && !form.email.trim()"
               >
               @if (formError && !form.email.trim()) {
-                <span class="field-error">Email kiritilishi shart</span>
+                <span class="field-error">{{ 'TEACHER.EMAIL_REQ' | translate }}</span>
               }
             </div>
 
             <div class="field">
-              <label>{{ editingStudent() ? "Parol (o'zgartirish ixtiyoriy)" : "Parol *" }}</label>
+              <label>{{ editingStudent() ? ('TEACHER.PASSWORD_OPTIONAL' | translate) : ('TEACHER.PASSWORD_REQ' | translate) }}</label>
               <input
                 type="password"
                 [(ngModel)]="form.password"
-                placeholder="Parol kiriting..."
+                [placeholder]="'TEACHER.PASSWORD_PLACEHOLDER' | translate"
                 [class.invalid]="formError && !editingStudent() && !form.password.trim()"
               >
               @if (formError && !editingStudent() && !form.password.trim()) {
-                <span class="field-error">Parol kiritilishi shart</span>
+                <span class="field-error">{{ 'TEACHER.PASSWORD_ERR' | translate }}</span>
               }
             </div>
 
             <div class="field">
               <label class="checkbox-label">
                 <input type="checkbox" [(ngModel)]="form.is_active">
-                <span>Faol o'quvchi</span>
+                <span>{{ 'TEACHER.ACTIVE_STUDENT' | translate }}</span>
               </label>
             </div>
           </div>
 
           <div class="modal-footer">
-            <button class="btn-ghost" (click)="closeModal()">Bekor qilish</button>
+            <button class="btn-ghost" (click)="closeModal()">{{ 'TEACHER.CANCEL' | translate }}</button>
             <button class="btn-primary" (click)="saveStudent()" [disabled]="saving()">
-              @if (saving()) { Saqlanmoqda... } @else { Saqlash }
+              @if (saving()) { {{ 'TEACHER.SAVING' | translate }} } @else { {{ 'TEACHER.SAVE' | translate }} }
             </button>
           </div>
         </div>
@@ -513,6 +515,7 @@ interface StudentForm {
 export class StudentsPageComponent implements OnInit {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
+  private tr = inject(TranslationService);
 
   students = signal<Student[]>([]);
   loading = signal(true);
@@ -559,7 +562,12 @@ export class StudentsPageComponent implements OnInit {
   }
 
   formatDate(dateStr: string): string {
-    const months = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
+    const months = [
+      this.tr.translate('MONTH.JAN'), this.tr.translate('MONTH.FEB'), this.tr.translate('MONTH.MAR'),
+      this.tr.translate('MONTH.APR'), this.tr.translate('MONTH.MAY'), this.tr.translate('MONTH.JUN'),
+      this.tr.translate('MONTH.JUL'), this.tr.translate('MONTH.AUG'), this.tr.translate('MONTH.SEP'),
+      this.tr.translate('MONTH.OCT'), this.tr.translate('MONTH.NOV'), this.tr.translate('MONTH.DEC')
+    ];
     const d = new Date(dateStr);
     return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
   }
@@ -575,7 +583,7 @@ export class StudentsPageComponent implements OnInit {
         this.loading.set(false);
       },
       error: () => {
-        this.showToast("O'quvchilarni yuklashda xatolik!", true);
+        this.showToast(this.tr.translate('TEACHER.LOAD_STUDENTS_ERR'), true);
         this.loading.set(false);
       }
     });
@@ -615,7 +623,7 @@ export class StudentsPageComponent implements OnInit {
 
     const teacherId = this.auth.teacher()?.id;
     if (!teacherId) {
-      this.showToast("Foydalanuvchi ma'lumoti yuklanmagan!", true);
+      this.showToast(this.tr.translate('TEACHER.NO_TEACHER_INFO'), true);
       return;
     }
 
@@ -633,12 +641,12 @@ export class StudentsPageComponent implements OnInit {
         next: () => {
           this.saving.set(false);
           this.closeModal();
-          this.showToast("O'quvchi muvaffaqiyatli qo'shildi!");
+          this.showToast(this.tr.translate('TEACHER.STUDENT_ADDED'));
           this.loadStudents();
         },
         error: (err) => {
           this.saving.set(false);
-          this.showToast(this.parseError(err) || "Qo'shishda xatolik!", true);
+          this.showToast(this.parseError(err) || this.tr.translate('TEACHER.STUDENT_ADD_ERR'), true);
         }
       });
     } else {
@@ -654,25 +662,25 @@ export class StudentsPageComponent implements OnInit {
         next: () => {
           this.saving.set(false);
           this.closeModal();
-          this.showToast("O'quvchi muvaffaqiyatli yangilandi!");
+          this.showToast(this.tr.translate('TEACHER.STUDENT_UPDATED'));
           this.loadStudents();
         },
         error: (err) => {
           this.saving.set(false);
-          this.showToast(this.parseError(err) || "Yangilashda xatolik!", true);
+          this.showToast(this.parseError(err) || this.tr.translate('TEACHER.STUDENT_UPDATE_ERR'), true);
         }
       });
     }
   }
 
   deleteStudent(student: Student) {
-    if (!confirm(`"${student.full_name}" o'quvchini o'chirishni tasdiqlaysizmi?`)) return;
+    if (!confirm(this.tr.translate('TEACHER.CONFIRM_DELETE_STUDENT').replace('%s', student.full_name))) return;
     this.http.delete(`${environment.apiUrl}/students/${student.id}/`).subscribe({
       next: () => {
-        this.showToast("O'quvchi o'chirildi!");
+        this.showToast(this.tr.translate('TEACHER.STUDENT_DELETED'));
         this.loadStudents();
       },
-      error: () => this.showToast("O'chirishda xatolik!", true)
+      error: () => this.showToast(this.tr.translate('TEACHER.STUDENT_DELETE_ERR'), true)
     });
   }
 
@@ -721,11 +729,11 @@ export class StudentsPageComponent implements OnInit {
     if (!answerData) return '—';
     if (answerData.text) return answerData.text.substring(0, 120) + (answerData.text.length > 120 ? '...' : '');
     if (answerData.selected !== undefined) return String(answerData.selected);
-    if (answerData.watched) return `✓ Ko'rildi (${answerData.percent || 0}%)`;
-    if (answerData.read) return "✓ O'qildi";
-    if (answerData.rows) return `${Object.keys(answerData.rows).length} qator to'ldirildi`;
-    if (answerData.cells) return "Jadval to'ldirildi";
-    if (answerData.fields) return `${Object.keys(answerData.fields).length} maydon to'ldirildi`;
+    if (answerData.watched) return `✓ ${this.tr.translate('TEACHER.WATCHED')} (${answerData.percent || 0}%)`;
+    if (answerData.read) return `✓ ${this.tr.translate('TEACHER.READ')}`;
+    if (answerData.rows) return `${Object.keys(answerData.rows).length} ${this.tr.translate('TEACHER.ROWS_FILLED')}`;
+    if (answerData.cells) return this.tr.translate('TEACHER.TABLE_FILLED');
+    if (answerData.fields) return `${Object.keys(answerData.fields).length} ${this.tr.translate('TEACHER.FIELDS_FILLED')}`;
     if (answerData.answers) return Array.isArray(answerData.answers) ? answerData.answers.join(', ') : JSON.stringify(answerData.answers).substring(0, 80);
     return JSON.stringify(answerData).substring(0, 80);
   }

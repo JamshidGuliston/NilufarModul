@@ -6,11 +6,13 @@ import { ModuleService } from '../../core/services/module.service';
 import { AuthService } from '../../core/services/auth.service';
 import { Module } from '../../core/models/models';
 import { RichTextEditorComponent } from '../../shared/rich-text-editor.component';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-modules-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RichTextEditorComponent],
+  imports: [CommonModule, FormsModule, RichTextEditorComponent, TranslatePipe],
   template: `
     @if (toast()) {
       <div class="toast" [class.error]="toastError()">{{ toast() }}</div>
@@ -19,11 +21,11 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
     <div class="page">
       <div class="page-header">
         <div>
-          <h1>Modullar</h1>
-          <p>Barcha o'quv modullaringiz</p>
+          <h1>{{ 'TEACHER.MODULES_TITLE' | translate }}</h1>
+          <p>{{ 'TEACHER.MODULES_SUBTITLE' | translate }}</p>
         </div>
         <button class="btn-primary" (click)="openCreate()">
-          <span>+</span> Yangi modul
+          <span>+</span> {{ 'TEACHER.NEW_MODULE' | translate }}
         </button>
       </div>
 
@@ -47,9 +49,9 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
       } @else if (modules().length === 0) {
         <div class="empty-state">
           <div class="empty-icon">📦</div>
-          <h3>Hali modullar yo'q</h3>
-          <p>Birinchi modulni yarating!</p>
-          <button class="btn-primary" (click)="openCreate()">+ Yangi modul yaratish</button>
+          <h3>{{ 'TEACHER.EMPTY_MODULES' | translate }}</h3>
+          <p>{{ 'TEACHER.EMPTY_MODULES_SUB' | translate }}</p>
+          <button class="btn-primary" (click)="openCreate()">+ {{ 'TEACHER.CREATE_MODULE' | translate }}</button>
         </div>
       } @else {
         <div class="grid">
@@ -64,11 +66,11 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
               </div>
               <div class="card-body">
                 <div class="card-badges">
-                  <span class="badge badge-lessons">{{ mod.lessons_count }} dars</span>
+                  <span class="badge badge-lessons">{{ mod.lessons_count }} {{ 'TEACHER.LESSON_UNIT' | translate }}</span>
                   @if (mod.is_published) {
-                    <span class="badge badge-published">Chop etilgan</span>
+                    <span class="badge badge-published">{{ 'TEACHER.PUBLISHED' | translate }}</span>
                   } @else {
-                    <span class="badge badge-draft">Qoralama</span>
+                    <span class="badge badge-draft">{{ 'TEACHER.DRAFT' | translate }}</span>
                   }
                 </div>
                 <h3 class="card-title" (click)="goToLessons(mod.id)">{{ mod.title }}</h3>
@@ -76,21 +78,21 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                   <p class="card-desc">{{ mod.description }}</p>
                 }
                 <div class="card-actions">
-                  <button class="icon-btn edit" (click)="openEdit(mod)" title="Tahrirlash">
+                  <button class="icon-btn edit" (click)="openEdit(mod)" [title]="'TEACHER.EDIT' | translate">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                     </svg>
-                    Tahrirlash
+                    {{ 'TEACHER.EDIT' | translate }}
                   </button>
-                  <button class="icon-btn delete" (click)="deleteModule(mod)" title="O'chirish">
+                  <button class="icon-btn delete" (click)="deleteModule(mod)" [title]="'TEACHER.DELETE' | translate">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15">
                       <polyline points="3 6 5 6 21 6"/>
                       <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
                       <path d="M10 11v6M14 11v6"/>
                       <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
                     </svg>
-                    O'chirish
+                    {{ 'TEACHER.DELETE' | translate }}
                   </button>
                 </div>
               </div>
@@ -104,23 +106,23 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
       <div class="modal-backdrop" (click)="closeModal()">
         <div class="modal" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h2>{{ editingModule() ? 'Modulni tahrirlash' : 'Yangi modul yaratish' }}</h2>
+            <h2>{{ editingModule() ? ('TEACHER.EDIT_MODULE' | translate) : ('TEACHER.CREATE_MODULE' | translate) }}</h2>
             <button class="modal-close" (click)="closeModal()">✕</button>
           </div>
 
           <div class="modal-body">
             <div class="field">
-              <label>Sarlavha <span class="req">*</span></label>
-              <input type="text" [(ngModel)]="form.title" placeholder="Modul sarlavhasi" [class.invalid]="formError && !form.title">
+              <label>{{ 'TEACHER.TITLE' | translate }} <span class="req">*</span></label>
+              <input type="text" [(ngModel)]="form.title" [placeholder]="'TEACHER.MODULE_TITLE' | translate" [class.invalid]="formError && !form.title">
               @if (formError && !form.title) {
-                <span class="field-error">Sarlavha kiritilishi shart</span>
+                <span class="field-error">{{ 'TEACHER.TITLE_REQUIRED' | translate }}</span>
               }
             </div>
             <div class="field">
-              <label>Tavsif</label>
+              <label>{{ 'TEACHER.DESC' | translate }}</label>
               <app-rich-text
                 [(value)]="form.description"
-                placeholder="Modul haqida qisqacha..."
+                [placeholder]="'TEACHER.MODULE_DESC' | translate"
                 minHeight="110px">
               </app-rich-text>
             </div>
@@ -131,19 +133,19 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
             <div class="field-row">
               <label class="checkbox-label">
                 <input type="checkbox" [(ngModel)]="form.is_sequential">
-                <span>Ketma-ket o'tilishi shart</span>
+                <span>{{ 'TEACHER.SEQUENTIAL' | translate }}</span>
               </label>
               <label class="checkbox-label" for="mod_is_published">
                 <input type="checkbox" id="mod_is_published" name="is_published" [(ngModel)]="form.is_published">
-                <span>Chop etilgan</span>
+                <span>{{ 'TEACHER.PUBLISHED' | translate }}</span>
               </label>
             </div>
           </div>
 
           <div class="modal-footer">
-            <button class="btn-ghost" (click)="closeModal()">Bekor qilish</button>
+            <button class="btn-ghost" (click)="closeModal()">{{ 'TEACHER.CANCEL' | translate }}</button>
             <button class="btn-primary" (click)="saveModule()" [disabled]="saving()">
-              @if (saving()) { Saqlanmoqda... } @else { Saqlash }
+              @if (saving()) { {{ 'TEACHER.SAVING' | translate }} } @else { {{ 'TEACHER.SAVE' | translate }} }
             </button>
           </div>
         </div>
@@ -337,6 +339,7 @@ export class ModulesListComponent implements OnInit {
   private moduleService = inject(ModuleService);
   private auth = inject(AuthService);
   private router = inject(Router);
+  private tr = inject(TranslationService);
 
   modules = signal<Module[]>([]);
   loading = signal(true);
@@ -377,7 +380,7 @@ export class ModulesListComponent implements OnInit {
     this.error.set('');
     this.moduleService.getAll().subscribe({
       next: (data) => { this.modules.set(data); this.loading.set(false); },
-      error: () => { this.error.set('Modullarni yuklashda xatolik yuz berdi.'); this.loading.set(false); }
+      error: () => { this.error.set(this.tr.translate('TEACHER.ERROR_LOAD')); this.loading.set(false); }
     });
   }
 
@@ -427,12 +430,12 @@ export class ModulesListComponent implements OnInit {
         next: () => {
           this.saving.set(false);
           this.closeModal();
-          this.showToast("Modul muvaffaqiyatli yangilandi!");
+          this.showToast(this.tr.translate('TEACHER.SUCCESS_UPDATE'));
           this.loadModules();
         },
         error: (err) => {
           this.saving.set(false);
-          this.showToast(err.error ? JSON.stringify(err.error) : "Yangilashda xatolik!", true);
+          this.showToast(err.error ? JSON.stringify(err.error) : this.tr.translate('TEACHER.ERROR_SAVE'), true);
         }
       });
     } else {
@@ -446,22 +449,22 @@ export class ModulesListComponent implements OnInit {
         next: () => {
           this.saving.set(false);
           this.closeModal();
-          this.showToast("Modul muvaffaqiyatli yaratildi!");
+          this.showToast(this.tr.translate('TEACHER.SUCCESS_CREATE'));
           this.loadModules();
         },
         error: (err) => {
           this.saving.set(false);
-          this.showToast(err.error ? JSON.stringify(err.error) : "Yaratishda xatolik!", true);
+          this.showToast(err.error ? JSON.stringify(err.error) : this.tr.translate('TEACHER.ERROR_CREATE'), true);
         }
       });
     }
   }
 
   deleteModule(mod: Module) {
-    if (!confirm(`"${mod.title}" modulini o'chirishni tasdiqlaysizmi?`)) return;
+    if (!confirm(this.tr.translate('TEACHER.CONFIRM_DELETE').replace('%s', mod.title))) return;
     this.moduleService.delete(mod.id).subscribe({
-      next: () => { this.showToast("Modul o'chirildi!"); this.loadModules(); },
-      error: () => this.showToast("O'chirishda xatolik!", true)
+      next: () => { this.showToast(this.tr.translate('TEACHER.SUCCESS_DELETE')); this.loadModules(); },
+      error: () => this.showToast(this.tr.translate('TEACHER.ERROR_DELETE'), true)
     });
   }
 

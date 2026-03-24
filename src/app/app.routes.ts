@@ -16,6 +16,7 @@ import { AssignmentBuilderComponent } from './teacher/assignments/assignment-bui
 import { TeacherSettingsComponent } from './teacher/settings/teacher-settings.component';
 import { TeacherOverviewComponent } from './teacher/overview/teacher-overview.component';
 import { StudentsPageComponent } from './teacher/students/students-page.component';
+import { TeacherReportsComponent } from './teacher/reports/teacher-reports.component';
 import { authGuard } from './core/guards/auth.guard';
 import { studentGuard } from './core/guards/student.guard';
 import { StudentAssignmentComponent } from './student/assignments/student-assignment.component';
@@ -51,6 +52,7 @@ export const routes: Routes = [
       { path: 'assignments/:assignmentId', component: AssignmentBuilderComponent },
       { path: 'settings', component: TeacherSettingsComponent },
       { path: 'students', component: StudentsPageComponent },
+      { path: 'reports', component: TeacherReportsComponent },
     ]
   },
   { path: '**', redirectTo: '' }

@@ -14,6 +14,8 @@ interface ModuleWithProgress extends Module {
   progress_percent: number;
   enrollment_id: string | null;
   enrolling?: boolean;
+  earned_score: number;
+  max_score: number;
 }
 
 @Component({
@@ -95,6 +97,9 @@ interface ModuleWithProgress extends Module {
                         </div>
                         <span class="progress-pct">{{ mod.progress_percent }}%</span>
                       </div>
+                      @if (mod.max_score > 0) {
+                        <div class="mod-score">🏆 {{ mod.earned_score }}/{{ mod.max_score }} ball</div>
+                      }
                     }
                   </div>
                   <div class="module-footer">
@@ -197,6 +202,7 @@ interface ModuleWithProgress extends Module {
     .progress-bar { flex: 1; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, #6366f1, #8b5cf6); border-radius: 3px; transition: width 0.6s; }
     .progress-pct { font-size: 12px; font-weight: 600; color: #6366f1; min-width: 34px; text-align: right; }
+    .mod-score { font-size: 12px; font-weight: 600; color: #6366f1; background: #ede9fe; padding: 3px 10px; border-radius: 12px; margin-top: 6px; display: inline-block; }
 
     .module-footer { padding: 12px 16px; border-top: 1px solid #f1f5f9; }
 
@@ -261,18 +267,80 @@ export class StudentCoursesComponent implements OnInit {
         )
       : of([] as Enrollment[]);
 
-    forkJoin({ mods: modules$, enrollments: enrollments$ }).subscribe(({ mods, enrollments }) => {
-      const enrollMap = new Map(enrollments.map(e => [e.module, e]));
-      const list: ModuleWithProgress[] = mods
-        .filter(m => m.is_published)
-        .map(m => ({
+    const attempts$ = studentId
+      ? this.http.get<any>(`${base}/attempts/?student_id=${studentId}`).pipe(
+          map(r => (Array.isArray(r) ? r : r.results || []) as any[]),
+          catchError(() => of([] as any[]))
+        )
+      : of([] as any[]);
+
+    forkJoin({ mods: modules$, enrollments: enrollments$, attempts: attempts$ })
+      .subscribe(({ mods, enrollments, attempts }) => {
+        const enrollMap = new Map(enrollments.map(e => [e.module, e]));
+
+        // Build module-level score map using attempt.lesson_id
+        // We need lesson→module mapping: load lessons for enrolled modules
+        const enrolledModuleIds = enrollments.map(e => e.module);
+        if (enrolledModuleIds.length === 0 || attempts.length === 0) {
+          this.setModules(mods, enrollMap, new Map());
+          return;
+        }
+
+        // Load root lessons for all enrolled modules to get lesson→module mapping
+        const lessonReqs = enrolledModuleIds.map(mId =>
+          this.http.get<any>(`${base}/lessons/?module_id=${mId}&root=true`).pipe(
+            map(r => (Array.isArray(r) ? r : r.results || []) as any[]),
+            catchError(() => of([] as any[]))
+          )
+        );
+        forkJoin(lessonReqs).subscribe(lessonArrays => {
+          const lessonModuleMap = new Map<string, string>(); // lessonId → moduleId
+          lessonArrays.forEach((arr, i) => {
+            arr.forEach((l: any) => lessonModuleMap.set(l.id, enrolledModuleIds[i]));
+          });
+
+          // Build best attempt per assignment
+          const bestAttemptMap = new Map<string, any>();
+          attempts.forEach((at: any) => {
+            const ex = bestAttemptMap.get(at.assignment);
+            if (!ex || (at.submitted_at && !ex.submitted_at)) {
+              bestAttemptMap.set(at.assignment, at);
+            }
+          });
+
+          // Aggregate per module
+          const moduleScoreMap = new Map<string, { earned: number; max: number }>();
+          bestAttemptMap.forEach((at: any) => {
+            const lessonId = at.lesson_id;
+            if (!lessonId) return;
+            const moduleId = lessonModuleMap.get(lessonId);
+            if (!moduleId) return;
+            const cur = moduleScoreMap.get(moduleId) || { earned: 0, max: 0 };
+            if (at.submitted_at) cur.earned += (at.score || 0);
+            cur.max += (at.assignment_questions_max || 0);
+            moduleScoreMap.set(moduleId, cur);
+          });
+
+          this.setModules(mods, enrollMap, moduleScoreMap);
+        });
+      });
+  }
+
+  private setModules(mods: Module[], enrollMap: Map<string, any>, scoreMap: Map<string, { earned: number; max: number }>) {
+    const list: ModuleWithProgress[] = mods
+      .filter(m => m.is_published)
+      .map(m => {
+        const sc = scoreMap.get(m.id) || { earned: 0, max: 0 };
+        return {
           ...m,
           progress_percent: enrollMap.get(m.id)?.progress_percent ?? 0,
           enrollment_id: enrollMap.get(m.id)?.id ?? null,
-        }));
-      this.modules.set(list);
-      this.loading.set(false);
-    });
+          earned_score: sc.earned,
+          max_score: sc.max,
+        };
+      });
+    this.modules.set(list);
+    this.loading.set(false);
   }
 
   enroll(mod: ModuleWithProgress) {

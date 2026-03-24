@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DiscussionService } from '../../core/services/discussion.service';
 import { DiscussionMessage, Question } from '../../core/models/models';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
 
 interface StudentThread {
   studentId: string;
@@ -19,7 +20,7 @@ interface StudentThread {
 @Component({
   selector: 'app-discussion-chat',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   template: `
     <div class="overlay" (click)="onOverlayClick($event)">
       <div class="panel">
@@ -30,7 +31,7 @@ interface StudentThread {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
-            <span>Discussion</span>
+            <span>{{ 'TEACHER.DISCUSSION' | translate }}</span>
             @if (question) {
               <span class="panel-subtitle" [innerHTML]="stripHtml(question.question_text) | slice:0:50"></span>
             }
@@ -42,7 +43,7 @@ interface StudentThread {
 
           <!-- Left: student list -->
           <div class="students-sidebar">
-            <div class="sidebar-head">Studentlar ({{ threads().length }})</div>
+            <div class="sidebar-head">{{ 'TEACHER.STUDENTS' | translate }} ({{ threads().length }})</div>
 
             @if (loadingMessages()) {
               @for (s of [1,2,3]; track s) {
@@ -51,7 +52,7 @@ interface StudentThread {
             } @else if (threads().length === 0) {
               <div class="no-students">
                 <span>💬</span>
-                <p>Hali xabar yo'q</p>
+                <p>{{ 'TEACHER.NO_MESSAGES' | translate }}</p>
               </div>
             } @else {
               @for (t of threads(); track t.studentId) {
@@ -84,7 +85,7 @@ interface StudentThread {
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="1.5">
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                 </svg>
-                <p>Chatni ko'rish uchun studentni tanlang</p>
+                <p>{{ 'TEACHER.SELECT_STUDENT_CHAT' | translate }}</p>
               </div>
             } @else {
               <!-- Chat header -->
@@ -96,9 +97,9 @@ interface StudentThread {
               <!-- Messages -->
               <div class="messages-wrap" #messagesWrap>
                 @if (loadingChat()) {
-                  <div class="chat-loading">Yuklanmoqda...</div>
+                  <div class="chat-loading">{{ 'TEACHER.LOADING' | translate }}</div>
                 } @else if (currentMessages().length === 0) {
-                  <div class="chat-empty-msg">Hali xabar yo'q. Birinchi bo'lib yozing!</div>
+                  <div class="chat-empty-msg">{{ 'TEACHER.NO_MESSAGES_WRITE' | translate }}</div>
                 } @else {
                   @for (msg of currentMessages(); track msg.id) {
                     <div class="msg-row" [class.msg-teacher]="msg.sender_type === 'teacher'">
@@ -118,7 +119,7 @@ interface StudentThread {
               <div class="chat-input-row">
                 <textarea
                   [(ngModel)]="replyText"
-                  placeholder="Javob yozing..."
+                  [placeholder]="'TEACHER.WRITE_REPLY_PLACEHOLDER' | translate"
                   rows="2"
                   (keydown.ctrl.enter)="sendReply()"
                   class="chat-input">

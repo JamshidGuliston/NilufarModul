@@ -11,6 +11,8 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
 
 interface LessonWithProgress extends Lesson {
   progress: LessonProgress | null;
+  earned_score: number;
+  max_score: number;
 }
 
 @Component({
@@ -55,6 +57,9 @@ interface LessonWithProgress extends Lesson {
                       <div class="progress-fill" [style.width.%]="getProgress(lesson)"></div>
                     </div>
                     <span class="pct">{{ getProgress(lesson) }}%</span>
+                    @if (lesson.max_score > 0) {
+                      <span class="score-badge">🏆 {{ lesson.earned_score }}/{{ lesson.max_score }}</span>
+                    }
                   </div>
                 </div>
                 <div class="lesson-arrow">
@@ -137,6 +142,7 @@ interface LessonWithProgress extends Lesson {
     .progress-bar { flex: 1; height: 5px; background: #e2e8f0; border-radius: 3px; overflow: hidden; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 100%); border-radius: 3px; transition: width 0.5s; }
     .pct { font-size: 11px; font-weight: 600; color: #6366f1; min-width: 28px; text-align: right; }
+    .score-badge { font-size: 11px; font-weight: 600; color: #6366f1; background: #ede9fe; padding: 2px 8px; border-radius: 12px; white-space: nowrap; }
     .lesson-arrow { font-size: 18px; color: #6366f1; flex-shrink: 0; }
   `]
 })
@@ -175,17 +181,48 @@ export class StudentModuleLessonsComponent implements OnInit {
         catchError(() => of([] as LessonProgress[]))
       )
       : of([] as LessonProgress[]);
+    const attempts$ = studentId
+      ? this.http.get<any>(`${base}/attempts/?student_id=${studentId}`).pipe(
+        map(r => (Array.isArray(r) ? r : r.results || []) as any[]),
+        catchError(() => of([] as any[]))
+      )
+      : of([] as any[]);
 
-    forkJoin({ module: module$, lessons: lessons$, progress: progress$ }).subscribe(({ module, lessons, progress }) => {
-      this.module.set(module);
-      progress.forEach(p => this.progressMap.set(p.lesson, p));
-      const withProg: LessonWithProgress[] = lessons
-        .filter(l => l.is_published)
-        .sort((a, b) => a.order_index - b.order_index)
-        .map(l => ({ ...l, progress: this.progressMap.get(l.id) ?? null }));
-      this.lessons.set(withProg);
-      this.loading.set(false);
-    });
+    forkJoin({ module: module$, lessons: lessons$, progress: progress$, attempts: attempts$ })
+      .subscribe(({ module, lessons, progress, attempts }) => {
+        this.module.set(module);
+        progress.forEach(p => this.progressMap.set(p.lesson, p));
+
+        // Build lesson-level score map from attempts
+        // attempt.lesson_id (new backend field) groups attempts by lesson
+        const lessonScoreMap = new Map<string, { earned: number; max: number }>();
+        // Track best attempt per assignment (submitted preferred)
+        const bestAttemptMap = new Map<string, any>();
+        attempts.forEach((at: any) => {
+          const ex = bestAttemptMap.get(at.assignment);
+          if (!ex || (at.submitted_at && !ex.submitted_at)) {
+            bestAttemptMap.set(at.assignment, at);
+          }
+        });
+        bestAttemptMap.forEach((at: any) => {
+          const lessonId = at.lesson_id;
+          if (!lessonId) return;
+          const cur = lessonScoreMap.get(lessonId) || { earned: 0, max: 0 };
+          if (at.submitted_at) cur.earned += (at.score || 0);
+          cur.max += (at.assignment_questions_max || 0);
+          lessonScoreMap.set(lessonId, cur);
+        });
+
+        const withProg: LessonWithProgress[] = lessons
+          .filter(l => l.is_published)
+          .sort((a, b) => a.order_index - b.order_index)
+          .map(l => {
+            const sc = lessonScoreMap.get(l.id) || { earned: 0, max: 0 };
+            return { ...l, progress: this.progressMap.get(l.id) ?? null, earned_score: sc.earned, max_score: sc.max };
+          });
+        this.lessons.set(withProg);
+        this.loading.set(false);
+      });
   }
 
   getProgress(lesson: LessonWithProgress): number {
@@ -193,7 +230,7 @@ export class StudentModuleLessonsComponent implements OnInit {
   }
 
   isLocked(lesson: LessonWithProgress): boolean {
-    return false; // Hozircha hamma dars ochiq
+    return false;
   }
 
   openLesson(lesson: LessonWithProgress) {

@@ -19,7 +19,7 @@ export interface EssayGrade {
 @Injectable({ providedIn: 'root' })
 export class GeminiService {
   private get url() {
-    return `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${environment.geminiApiKey}`;
+    return `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${environment.geminiApiKey}`;
   }
 
   gradeShortAnswer(
@@ -27,24 +27,24 @@ export class GeminiService {
     studentAnswer: string,
     correctHint?: string
   ): Observable<ShortAnswerGrade> {
-    const prompt = `Siz tajribali AI baholash mutaxassisi (AI grading specialist) va til o'qituvchisiz. O'quvchining qisqa javobini baholang.
+    const prompt = `You are an experienced AI grading specialist and language teacher. Evaluate the student's short answer.
 
-Topshiriq / Savol: ${questionText}
-${correctHint ? `Kutilayotgan javob (kalit): ${correctHint}` : ''}
-O'quvchi javobi: "${studentAnswer}"
+Question: ${questionText}
+${correctHint ? `Expected answer (key): ${correctHint}` : ''}
+Student's answer: "${studentAnswer}"
 
-QAT'IY BAHOLASH MEZONI:
-1. Agar javob tasodifiy harflar (jibberish), savolga umuman aloqasi yo'q bo'lsa yoki bo'sh bo'lsa -> score: 0
-2. Agar javobda ozgina to'g'ri fikr bo'lsa-yu, ammo xatoliklar ko'p yoki to'liq bo'lmasa -> score: 0.5
-3. Agar javob aniq va to'g'ri bo'lsa -> score: 1
+STRICT GRADING CRITERIA:
+1. If the answer is random characters (jibberish), completely unrelated to the question, or empty -> score: 0
+2. If the answer contains some correct ideas but has many errors or is incomplete -> score: 0.5
+3. If the answer is clear and correct -> score: 1
 
-Sizning vazifangiz shunchaki baho qo'yish emas, balki foydali va tushunarli feedback (qayta aloqa) berishdir.
-Feedback o'zbek tilida bo'lishi, nega bunday baho qo'yilgani va xatosi (agar bo'lsa) qanday to'g'irlanishi haqida aniq ko'rsatma berishi kerak.
+Your task is not just to assign a score, but to provide useful and clear feedback in English.
+The feedback must explain why this score was given and, if there are mistakes, provide specific guidance on how to correct them.
 
-Quyidagi JSON formatida javob bering:
+Respond in the following JSON format:
 {
-  "score": <0, 0.5 yoki 1>,
-  "feedback": "<2-3 ta gapdan iborat izoh va maslahat>"
+  "score": <0, 0.5 or 1>,
+  "feedback": "<2-3 sentence explanation and advice>"
 }`;
 
     return this.callGemini(prompt).pipe(
@@ -54,7 +54,7 @@ Quyidagi JSON formatida javob bering:
         const score = ([0, 0.5, 1].includes(raw) ? raw : 0) as 0 | 0.5 | 1;
         return { score, feedback: String(json.feedback || '') };
       }),
-      catchError(() => of({ score: 0 as 0 | 0.5 | 1, feedback: 'AI baholashda xatolik' }))
+      catchError(() => of({ score: 0 as 0 | 0.5 | 1, feedback: 'AI grading error' }))
     );
   }
 
@@ -62,32 +62,32 @@ Quyidagi JSON formatida javob bering:
     questionText: string,
     studentAnswer: string
   ): Observable<EssayGrade> {
-    const prompt = `Siz malakali AI insho tekshiruvchi mutaxassissiz. O'quvchining yozgan inshosi (yoki matni)ni kesimlarga bo'lib baholang.
+    const prompt = `You are a skilled AI essay grader. Evaluate the student's essay (or written response) by breaking it into sections.
 
-Topshiriq / Mavzu: ${questionText}
+Assignment / Topic: ${questionText}
 
-O'quvchi javobi:
+Student's response:
 """
 ${studentAnswer}
 """
 
-Agar butun matn tasodifiy harflar, mantiqsiz so'zlar yoki mavzudan umuman tashqarida bo'lsa, barcha qismlarga 0 bering.
+If the entire text consists of random characters, nonsensical words, or is completely off-topic, give 0 to all sections.
 
-Har bir qismni qat'iy baholang:
-- intro (Kirish): 0 = yo'q/mantiqsiz, 0.5 = bor lekin zaif, 1 = aniq va samarali
-- body1 (Asosiy qism 1): 0 = yo'q/mantiqsiz, 0.5 = bor lekin rivojlanmagan, 1 = yaxshi dalillangan
-- body2 (Asosiy qism 2): 0 = yo'q/mantiqsiz, 0.5 = bor lekin rivojlanmagan, 1 = yaxshi dalillangan
-- conclusion (Xulosa): 0 = yo'q/mantiqsiz, 0.5 = bor lekin zaif, 1 = kuchli va xulosalangan
+Grade each section strictly:
+- intro (Introduction): 0 = absent/incoherent, 0.5 = present but weak, 1 = clear and effective
+- body1 (Main body 1): 0 = absent/incoherent, 0.5 = present but underdeveloped, 1 = well-argued
+- body2 (Main body 2): 0 = absent/incoherent, 0.5 = present but underdeveloped, 1 = well-argued
+- conclusion (Conclusion): 0 = absent/incoherent, 0.5 = present but weak, 1 = strong and conclusive
 
-Feedback o'zbek tilida yozilsin. Nima yaxshi chiqqani, qanday xatolar borligi va qanday qilib yaxshilash mumkinligi haqida maslahat bering.
+Write the feedback in English. Mention what was done well, what errors were found, and how the student can improve.
 
-Quyidagi JSON formatida javob bering:
+Respond in the following JSON format:
 {
-  "intro": <0, 0.5, 1>,
-  "body1": <0, 0.5, 1>,
-  "body2": <0, 0.5, 1>,
-  "conclusion": <0, 0.5, 1>,
-  "feedback": "<matnli izoh va maslahat>"
+  "intro": <0, 0.5, or 1>,
+  "body1": <0, 0.5, or 1>,
+  "body2": <0, 0.5, or 1>,
+  "conclusion": <0, 0.5, or 1>,
+  "feedback": "<textual explanation and advice>"
 }`;
 
     return this.callGemini(prompt).pipe(
@@ -110,7 +110,7 @@ Quyidagi JSON formatida javob bering:
       catchError(() => of({
         intro: 0 as 0 | 0.5 | 1, body1: 0 as 0 | 0.5 | 1,
         body2: 0 as 0 | 0.5 | 1, conclusion: 0 as 0 | 0.5 | 1,
-        total: 0, feedback: 'AI baholashda xatolik'
+        total: 0, feedback: 'AI grading error'
       }))
     );
   }
@@ -118,7 +118,11 @@ Quyidagi JSON formatida javob bering:
   private callGemini(prompt: string): Observable<string> {
     const body = JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 2048 }
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 2048,
+        thinkingConfig: { thinkingBudget: 0 }
+      }
     });
     return from(
       fetch(this.url, {
@@ -127,7 +131,9 @@ Quyidagi JSON formatida javob bering:
         referrerPolicy: 'no-referrer',
         body
       }).then(r => r.json()).then(res => {
-        const text = res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const parts: any[] = res?.candidates?.[0]?.content?.parts || [];
+        const textPart = parts.find((p: any) => !p.thought);
+        const text = textPart?.text || '{}';
         console.log('[Gemini raw]', text);
         return text;
       })

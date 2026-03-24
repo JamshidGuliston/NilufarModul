@@ -15,6 +15,7 @@ interface AssignmentWithStatus extends Assignment {
   score?: number | null;
   max_score?: number;
   percentage?: number | null;
+  questions_max_score?: number;
 }
 
 interface BreadcrumbItem {
@@ -53,7 +54,6 @@ interface BreadcrumbItem {
         @if (loading()) {
           <div class="loading"><div class="spinner"></div><p>{{ 'STUDENT.LOADING' | translate }}</p></div>
         } @else {
-
           @if (children().length > 0) {
             <div class="section-title">{{ 'STUDENT.LESSON.STAGES_SECTION' | translate }}</div>
             <div class="items-list">
@@ -61,8 +61,16 @@ interface BreadcrumbItem {
                 <div class="item-card" (click)="openLesson(child.id)">
                   <div class="item-num">{{ i + 1 }}</div>
                   <div class="item-body">
-                    <h3>{{ child.title }}</h3>
-                    <span class="meta-text">{{ child.assignments_count }} {{ 'STUDENT.LESSON.TASK_UNIT' | translate }}</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                      <h3>{{ child.title }}</h3>
+                      <span class="meta-text">{{ child.assignments_count }} {{ 'STUDENT.LESSON.TASK_UNIT' | translate }}</span>
+                    </div>
+                    <div class="lesson-progress" style="margin-top: 6px;">
+                      <div class="progress-bar">
+                        <div class="progress-fill" [style.width.%]="getChildProgress(child.id)"></div>
+                      </div>
+                      <span class="pct">{{ getChildProgress(child.id) }}%</span>
+                    </div>
                   </div>
                   <span class="item-arrow">→</span>
                 </div>
@@ -74,6 +82,9 @@ interface BreadcrumbItem {
             <div class="section-title" [style.margin-top]="children().length > 0 ? '28px' : '0'">
               {{ 'STUDENT.LESSON.TASKS_SECTION' | translate }}
               <span class="done-count">{{ doneCount() }}/{{ assignments().length }} {{ 'STUDENT.LESSON.DONE_SUFFIX' | translate }}</span>
+              @if (stageMax() > 0) {
+                <span class="stage-score">🏆 {{ stageEarned() }}/{{ stageMax() }} ball</span>
+              }
             </div>
             <div class="items-list">
               @for (asgn of assignments(); track asgn.id; let i = $index) {
@@ -90,12 +101,12 @@ interface BreadcrumbItem {
                       </span>
                     </div>
                     <div class="asgn-meta">
-                      @if (asgn.total_points > 0 && showPointsFor(asgn.assignment_type.name)) {
+                      @if ((asgn.questions_max_score || asgn.total_points) > 0 && showPointsFor(asgn.assignment_type.name)) {
                         <span>🏆
                           @if (asgn.status === 'done' && asgn.score != null) {
-                            {{ asgn.score }}/{{ asgn.max_score }} {{ 'STUDENT.LESSON.POINTS_UNIT' | translate }}
+                            {{ asgn.score }}/{{ asgn.questions_max_score || asgn.total_points }} {{ 'STUDENT.LESSON.POINTS_UNIT' | translate }}
                           } @else {
-                            {{ asgn.total_points }} {{ 'STUDENT.LESSON.POINTS_UNIT' | translate }}
+                            {{ asgn.questions_max_score || asgn.total_points }} {{ 'STUDENT.LESSON.POINTS_UNIT' | translate }}
                           }
                         </span>
                       }
@@ -143,6 +154,7 @@ interface BreadcrumbItem {
     @keyframes spin { to { transform: rotate(360deg); } }
     .section-title { width: 100%; max-width: 760px; margin: 0 auto 12px; font-size: 12px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; display: flex; align-items: center; gap: 12px; }
     .done-count { font-size: 12px; font-weight: 600; color: #10b981; background: #d1fae5; padding: 2px 10px; border-radius: 20px; letter-spacing: 0; text-transform: none; }
+    .stage-score { font-size: 12px; font-weight: 600; color: #6366f1; background: #ede9fe; padding: 2px 10px; border-radius: 20px; letter-spacing: 0; text-transform: none; margin-left: auto; }
     .items-list { width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
     .item-card { background: white; border-radius: 14px; padding: 16px 20px; display: flex; align-items: center; gap: 14px; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; border: 2px solid transparent; }
     .item-card:hover { transform: translateX(4px); box-shadow: 0 4px 14px rgba(99,102,241,0.1); }
@@ -180,6 +192,11 @@ export class StudentLessonComponent implements OnInit, OnDestroy {
   children = signal<Lesson[]>([]);
   assignments = signal<AssignmentWithStatus[]>([]);
   breadcrumbs = signal<BreadcrumbItem[]>([]);
+  private childProgressMap = new Map<string, number>();
+
+  getChildProgress(childId: string): number {
+    return this.childProgressMap.get(childId) ?? 0;
+  }
 
   private sub!: Subscription;
 
@@ -190,6 +207,18 @@ export class StudentLessonComponent implements OnInit, OnDestroy {
 
   doneCount() {
     return this.assignments().filter(a => a.status === 'done').length;
+  }
+
+  stageEarned(): number {
+    return this.assignments()
+      .filter(a => a.status === 'done' && a.score != null && this.showPointsFor(a.assignment_type.name))
+      .reduce((sum, a) => sum + (a.score || 0), 0);
+  }
+
+  stageMax(): number {
+    return this.assignments()
+      .filter(a => this.showPointsFor(a.assignment_type.name))
+      .reduce((sum, a) => sum + (a.questions_max_score || a.total_points || 0), 0);
   }
 
   statusLabel(status: string): string {
@@ -258,15 +287,27 @@ export class StudentLessonComponent implements OnInit, OnDestroy {
           )
           : of([] as any[]);
 
-        return forkJoin({ lesson: lesson$, children: children$, assignments: assignments$, attempts: attempts$ });
+        const progress$ = studentId
+          ? this.http.get<any>(`${base}/lesson-progress/?student_id=${studentId}`).pipe(
+            map(r => (Array.isArray(r) ? r : r.results || []) as any[]),
+            catchError(() => of([] as any[]))
+          )
+          : of([] as any[]);
+
+        return forkJoin({ lesson: lesson$, children: children$, assignments: assignments$, attempts: attempts$, progress: progress$ });
       })
-    ).subscribe(({ lesson, children, assignments, attempts }) => {
+    ).subscribe(({ lesson, children, assignments, attempts, progress }) => {
       this.lesson.set(lesson);
       if (lesson) this.buildBreadcrumbs(lesson);
 
       this.children.set(
         children.filter(c => c.is_published).sort((a, b) => a.order_index - b.order_index)
       );
+
+      this.childProgressMap.clear();
+      progress.forEach((p: any) => {
+        this.childProgressMap.set(p.lesson, p.completion_percent || 0);
+      });
 
       const attemptsMap = new Map<string, any>();
       attempts.forEach((at: any) => {

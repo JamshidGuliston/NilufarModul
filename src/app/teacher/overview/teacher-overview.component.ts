@@ -8,6 +8,8 @@ import { of } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
 import { Module } from '../../core/models/models';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 interface StatCard {
   label: string;
@@ -25,14 +27,14 @@ interface PaginatedResponse<T> {
 @Component({
   selector: 'app-teacher-overview',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, TranslatePipe],
   template: `
     <div class="page">
 
       <!-- Welcome Header -->
       <div class="welcome-header">
         <div class="welcome-text">
-          <h1>Xush kelibsiz, {{ teacherName() }}!</h1>
+          <h1>{{ 'TEACHER.WELCOME' | translate }}, {{ teacherName() }}!</h1>
           <p class="date-text">{{ todayUzbek() }}</p>
         </div>
         <div class="welcome-icon">🎓</div>
@@ -68,8 +70,8 @@ interface PaginatedResponse<T> {
       <!-- Recent Modules -->
       <div class="section">
         <div class="section-header">
-          <h2>So'nggi modullar</h2>
-          <a routerLink="/teacher/dashboard" class="see-all">Barchasi →</a>
+          <h2>{{ 'TEACHER.RECENT_MODULES' | translate }}</h2>
+          <a routerLink="/teacher/dashboard" class="see-all">{{ 'TEACHER.SEE_ALL' | translate }}</a>
         </div>
 
         @if (modulesLoading()) {
@@ -85,7 +87,7 @@ interface PaginatedResponse<T> {
         } @else if (recentModules().length === 0) {
           <div class="empty-modules">
             <span class="empty-icon">📦</span>
-            <p>Hali modullar yo'q</p>
+            <p>{{ 'TEACHER.NO_MODULES' | translate }}</p>
           </div>
         } @else {
           <div class="recent-grid">
@@ -97,11 +99,11 @@ interface PaginatedResponse<T> {
                 <div class="module-card-body">
                   <h3 class="mod-title">{{ mod.title }}</h3>
                   <div class="mod-meta">
-                    <span class="meta-item">📖 {{ mod.lessons_count }} dars</span>
+                    <span class="meta-item">📖 {{ mod.lessons_count }} {{ 'TEACHER.LESSON_UNIT' | translate }}</span>
                     @if (mod.is_published) {
-                      <span class="badge badge-published">Chop etilgan</span>
+                      <span class="badge badge-published">{{ 'TEACHER.PUBLISHED' | translate }}</span>
                     } @else {
-                      <span class="badge badge-draft">Qoralama</span>
+                      <span class="badge badge-draft">{{ 'TEACHER.DRAFT' | translate }}</span>
                     }
                   </div>
                 </div>
@@ -239,6 +241,7 @@ interface PaginatedResponse<T> {
 export class TeacherOverviewComponent implements OnInit {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
+  private tr = inject(TranslationService);
 
   statsLoading = signal(true);
   modulesLoading = signal(true);
@@ -260,15 +263,21 @@ export class TeacherOverviewComponent implements OnInit {
   }
 
   teacherName(): string {
-    return this.auth.teacher()?.full_name || 'O\'qituvchi';
+    return this.auth.teacher()?.full_name || this.tr.translate('TEACHER.DEFAULT_NAME');
   }
 
   todayUzbek(): string {
     const months = [
-      'Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun',
-      'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'
+      this.tr.translate('MONTH.JAN'), this.tr.translate('MONTH.FEB'), this.tr.translate('MONTH.MAR'),
+      this.tr.translate('MONTH.APR'), this.tr.translate('MONTH.MAY'), this.tr.translate('MONTH.JUN'),
+      this.tr.translate('MONTH.JUL'), this.tr.translate('MONTH.AUG'), this.tr.translate('MONTH.SEP'),
+      this.tr.translate('MONTH.OCT'), this.tr.translate('MONTH.NOV'), this.tr.translate('MONTH.DEC')
     ];
-    const days = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+    const days = [
+      this.tr.translate('DAY.SUN'), this.tr.translate('DAY.MON'), this.tr.translate('DAY.TUE'),
+      this.tr.translate('DAY.WED'), this.tr.translate('DAY.THU'), this.tr.translate('DAY.FRI'),
+      this.tr.translate('DAY.SAT')
+    ];
     const now = new Date();
     return `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
   }
@@ -303,19 +312,19 @@ export class TeacherOverviewComponent implements OnInit {
     }).subscribe({
       next: (counts) => {
         this.stats.set([
-          { label: 'Modullar', count: counts.modules, icon: '📚', bg: '#ede9fe', iconBg: '#6366f1' },
-          { label: 'Lessonlar', count: counts.lessons, icon: '📖', bg: '#dbeafe', iconBg: '#3b82f6' },
-          { label: 'O\'quvchilar', count: counts.students, icon: '👥', bg: '#d1fae5', iconBg: '#10b981' },
-          { label: 'Topshiriqlar', count: counts.assignments, icon: '📝', bg: '#fef3c7', iconBg: '#f59e0b' },
+          { label: this.tr.translate('TEACHER.STATS.MODULES'), count: counts.modules, icon: '📚', bg: '#ede9fe', iconBg: '#6366f1' },
+          { label: this.tr.translate('TEACHER.STATS.LESSONS'), count: counts.lessons, icon: '📖', bg: '#dbeafe', iconBg: '#3b82f6' },
+          { label: this.tr.translate('TEACHER.STATS.STUDENTS'), count: counts.students, icon: '👥', bg: '#d1fae5', iconBg: '#10b981' },
+          { label: this.tr.translate('TEACHER.STATS.ASSIGNMENTS'), count: counts.assignments, icon: '📝', bg: '#fef3c7', iconBg: '#f59e0b' },
         ]);
         this.statsLoading.set(false);
       },
       error: () => {
         this.stats.set([
-          { label: 'Modullar', count: 0, icon: '📚', bg: '#ede9fe', iconBg: '#6366f1' },
-          { label: 'Lessonlar', count: 0, icon: '📖', bg: '#dbeafe', iconBg: '#3b82f6' },
-          { label: 'O\'quvchilar', count: 0, icon: '👥', bg: '#d1fae5', iconBg: '#10b981' },
-          { label: 'Topshiriqlar', count: 0, icon: '📝', bg: '#fef3c7', iconBg: '#f59e0b' },
+          { label: this.tr.translate('TEACHER.STATS.MODULES'), count: 0, icon: '📚', bg: '#ede9fe', iconBg: '#6366f1' },
+          { label: this.tr.translate('TEACHER.STATS.LESSONS'), count: 0, icon: '📖', bg: '#dbeafe', iconBg: '#3b82f6' },
+          { label: this.tr.translate('TEACHER.STATS.STUDENTS'), count: 0, icon: '👥', bg: '#d1fae5', iconBg: '#10b981' },
+          { label: this.tr.translate('TEACHER.STATS.ASSIGNMENTS'), count: 0, icon: '📝', bg: '#fef3c7', iconBg: '#f59e0b' },
         ]);
         this.statsLoading.set(false);
       }

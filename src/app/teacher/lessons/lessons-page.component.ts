@@ -7,11 +7,13 @@ import { LessonService } from '../../core/services/lesson.service';
 import { ModuleService } from '../../core/services/module.service';
 import { Lesson, Module } from '../../core/models/models';
 import { RichTextEditorComponent } from '../../shared/rich-text-editor.component';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-lessons-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, DragDropModule, RichTextEditorComponent],
+  imports: [CommonModule, FormsModule, DragDropModule, RichTextEditorComponent, TranslatePipe],
   template: `
     @if (toast()) {
       <div class="toast" [class.error]="toastError()">{{ toast() }}</div>
@@ -24,15 +26,15 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
-            Modullar
+            {{ 'TEACHER.MODULES' | translate }}
           </button>
           <div>
-            <h1>{{ module()?.title || 'Darslar' }}</h1>
-            <p>Tartibni o'zgartirish uchun ⠿ belgisidan torting</p>
+            <h1>{{ module()?.title || ('TEACHER.LESSONS_TITLE' | translate) }}</h1>
+            <p>{{ 'TEACHER.DRAG_HINT' | translate }}</p>
           </div>
         </div>
         <button class="btn-primary" (click)="openCreate(null)">
-          <span>+</span> Yangi dars
+          <span>+</span> {{ 'TEACHER.NEW_LESSON' | translate }}
         </button>
       </div>
 
@@ -55,9 +57,9 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
       } @else if (lessons().length === 0) {
         <div class="empty-state">
           <div class="empty-icon">📖</div>
-          <h3>Hali darslar yo'q</h3>
-          <p>Birinchi darsni yarating!</p>
-          <button class="btn-primary" (click)="openCreate(null)">+ Yangi dars yaratish</button>
+          <h3>{{ 'TEACHER.NO_LESSONS' | translate }}</h3>
+          <p>{{ 'TEACHER.CREATE_FIRST_LESSON' | translate }}</p>
+          <button class="btn-primary" (click)="openCreate(null)">+ {{ 'TEACHER.NEW_LESSON' | translate }}</button>
         </div>
       } @else if (treeMode()) {
 
@@ -76,7 +78,7 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
 
               <div class="topic-row">
                 <div class="topic-left">
-                  <span class="drag-handle" cdkDragHandle title="Tortib joylashtirish">⠿</span>
+                  <span class="drag-handle" cdkDragHandle [title]="'TEACHER.DRAG_PLACE' | translate">⠿</span>
                   <button class="expand-btn" [class.expanded]="expandedIds().has(lesson.id)"
                     (click)="toggleExpand(lesson.id)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14">
@@ -92,14 +94,14 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                   </div>
                 </div>
                 <div class="topic-right">
-                  <span class="badge badge-blue">{{ lesson.children_count }} stage</span>
+                  <span class="badge badge-blue">{{ lesson.children_count }} {{ 'TEACHER.STAGE' | translate }}</span>
                   @if (lesson.is_published) {
-                    <span class="badge badge-green">Chop etilgan</span>
+                    <span class="badge badge-green">{{ 'TEACHER.PUBLISHED' | translate }}</span>
                   } @else {
-                    <span class="badge badge-grey">Qoralama</span>
+                    <span class="badge badge-grey">{{ 'TEACHER.DRAFT' | translate }}</span>
                   }
                   @if (lessonIndex(lesson.id) > 0) {
-                    <button class="action-btn indent-btn" (click)="indentLesson(lesson)" title="Ichiga ko'chirish (child qilish)">→</button>
+                    <button class="action-btn indent-btn" (click)="indentLesson(lesson)" [title]="'TEACHER.INDENT' | translate">→</button>
                   }
                   <button class="action-btn edit" (click)="openEdit(lesson)">✏️</button>
                   <button class="action-btn del" (click)="deleteLesson(lesson)">🗑️</button>
@@ -109,7 +111,7 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
               @if (expandedIds().has(lesson.id)) {
                 <div class="children-area">
                   @if (childrenLoading().has(lesson.id)) {
-                    <div class="children-loading">Yuklanmoqda...</div>
+                    <div class="children-loading">{{ 'TEACHER.LOADING' | translate }}...</div>
                   } @else {
                     <!-- Child lessons drag-drop -->
                     <div
@@ -123,8 +125,8 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                         <div class="stage-row" cdkDrag [cdkDragData]="child">
                           <div class="drag-placeholder sm" *cdkDragPlaceholder></div>
                           <div class="stage-left">
-                            <span class="drag-handle sm" cdkDragHandle title="Tortib joylashtirish">⠿</span>
-                            <span class="stage-label">Stage {{ stageIdx + 1 }}</span>
+                            <span class="drag-handle sm" cdkDragHandle [title]="'TEACHER.DRAG_PLACE' | translate">⠿</span>
+                            <span class="stage-label">{{ 'TEACHER.STAGE' | translate }} {{ stageIdx + 1 }}</span>
                             <div class="lesson-info" (click)="goToLesson(child.id)" style="cursor:pointer">
                               <span class="lesson-title sm">{{ child.title }}</span>
                               @if (child.description) {
@@ -133,13 +135,13 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                             </div>
                           </div>
                           <div class="stage-right">
-                            <span class="badge badge-purple">{{ child.assignments_count }} topshiriq</span>
+                            <span class="badge badge-purple">{{ child.assignments_count }} {{ 'TEACHER.ASSIGNMENT_SINGLE' | translate }}</span>
                             @if (child.is_published) {
-                              <span class="badge badge-green">Chop etilgan</span>
+                              <span class="badge badge-green">{{ 'TEACHER.PUBLISHED' | translate }}</span>
                             } @else {
-                              <span class="badge badge-grey">Qoralama</span>
+                              <span class="badge badge-grey">{{ 'TEACHER.DRAFT' | translate }}</span>
                             }
-                            <button class="action-btn indent-btn" (click)="deIndentLesson(child)" title="Tashqariga chiqarish (root qilish)">←</button>
+                            <button class="action-btn indent-btn" (click)="deIndentLesson(child)" [title]="'TEACHER.OUTDENT' | translate">←</button>
                             <button class="action-btn edit" (click)="openEdit(child)">✏️</button>
                             <button class="action-btn del" (click)="deleteLesson(child)">🗑️</button>
                           </div>
@@ -147,7 +149,7 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                       }
                     </div>
                     <button class="add-stage-btn" (click)="openCreate(lesson.id)">
-                      <span>+</span> Stage qo'shish
+                      <span>+</span> {{ 'TEACHER.ADD_STAGE' | translate }}
                     </button>
                   }
                 </div>
@@ -169,7 +171,7 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
             <div class="lesson-row" cdkDrag [cdkDragData]="lesson">
               <div class="drag-placeholder" *cdkDragPlaceholder></div>
               <div class="lesson-left">
-                <span class="drag-handle" cdkDragHandle title="Tortib joylashtirish">⠿</span>
+                <span class="drag-handle" cdkDragHandle [title]="'TEACHER.DRAG_PLACE' | translate">⠿</span>
                 <span class="order-badge">{{ lesson.order_index }}</span>
                 <div class="lesson-info">
                   <span class="lesson-title" (click)="goToLesson(lesson.id)" style="cursor:pointer">{{ lesson.title }}</span>
@@ -179,14 +181,14 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
                 </div>
               </div>
               <div class="lesson-right">
-                <span class="badge badge-purple">{{ lesson.assignments_count }} topshiriq</span>
+                <span class="badge badge-purple">{{ lesson.assignments_count }} {{ 'TEACHER.ASSIGNMENT_SINGLE' | translate }}</span>
                 @if (lesson.is_published) {
-                  <span class="badge badge-green">Chop etilgan</span>
+                  <span class="badge badge-green">{{ 'TEACHER.PUBLISHED' | translate }}</span>
                 } @else {
-                  <span class="badge badge-grey">Qoralama</span>
+                  <span class="badge badge-grey">{{ 'TEACHER.DRAFT' | translate }}</span>
                 }
                 @if (i > 0) {
-                  <button class="action-btn indent-btn" (click)="indentLesson(lesson)" title="Oldingi darsning stage'iga aylantirish">→</button>
+                  <button class="action-btn indent-btn" (click)="indentLesson(lesson)" [title]="'TEACHER.INDENT_STAGE' | translate">→</button>
                 }
                 <button class="action-btn edit" (click)="openEdit(lesson)">✏️</button>
                 <button class="action-btn del" (click)="deleteLesson(lesson)">🗑️</button>
@@ -202,51 +204,51 @@ import { RichTextEditorComponent } from '../../shared/rich-text-editor.component
       <div class="modal-backdrop" (click)="closeModal()">
         <div class="modal" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h2>{{ editingLesson() ? 'Darsni tahrirlash' : (parentIdForCreate() ? 'Yangi stage' : 'Yangi dars') }}</h2>
+            <h2>{{ editingLesson() ? ('TEACHER.EDIT_LESSON' | translate) : (parentIdForCreate() ? ('TEACHER.NEW_STAGE' | translate) : ('TEACHER.NEW_LESSON' | translate)) }}</h2>
             <button class="modal-close" (click)="closeModal()">✕</button>
           </div>
           <div class="modal-body">
             <div class="field">
-              <label>Sarlavha <span class="req">*</span></label>
-              <input type="text" [(ngModel)]="form.title" placeholder="Dars sarlavhasi"
+              <label>{{ 'TEACHER.TITLE' | translate }} <span class="req">*</span></label>
+              <input type="text" [(ngModel)]="form.title" [placeholder]="'TEACHER.LESSON_TITLE_PLACEHOLDER' | translate"
                 [class.invalid]="formError && !form.title">
               @if (formError && !form.title) {
-                <span class="field-error">Sarlavha kiritilishi shart</span>
+                <span class="field-error">{{ 'TEACHER.TITLE_REQUIRED' | translate }}</span>
               }
             </div>
             <div class="field">
-              <label>Tavsif</label>
+              <label>{{ 'TEACHER.DESCRIPTION' | translate }}</label>
               <app-rich-text
                 [(value)]="form.description"
-                placeholder="Dars haqida..."
+                [placeholder]="'TEACHER.LESSON_DESC_PLACEHOLDER' | translate"
                 minHeight="90px">
               </app-rich-text>
             </div>
             <div class="field-row">
               <div class="field half">
-                <label>Tartib raqami</label>
+                <label>{{ 'TEACHER.ORDER_INDEX' | translate }}</label>
                 <input type="number" [(ngModel)]="form.order_index" min="1">
               </div>
               <div class="field half">
-                <label>Minimal bajarish (%)</label>
+                <label>{{ 'TEACHER.REQUIRED_COMPLETION' | translate }} (%)</label>
                 <input type="number" [(ngModel)]="form.required_completion_percent" min="0" max="100">
               </div>
             </div>
             <div class="checkbox-group" style="padding-bottom: 20px;">
               <div class="custom-toggle" [class.active]="form.is_sequential" (click)="form.is_sequential = !form.is_sequential">
                 <div class="toggle-track"><div class="toggle-thumb"></div></div>
-                <span>Ketma-ket o'tilishi shart</span>
+                <span>{{ 'TEACHER.MUST_BE_SEQUENTIAL' | translate }}</span>
               </div>
               <div class="custom-toggle" [class.active]="form.is_published" (click)="form.is_published = !form.is_published">
                 <div class="toggle-track"><div class="toggle-thumb"></div></div>
-                <span>Chop etilgan</span>
+                <span>{{ 'TEACHER.PUBLISHED' | translate }}</span>
               </div>
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-ghost" (click)="closeModal()">Bekor qilish</button>
+            <button class="btn-ghost" (click)="closeModal()">{{ 'TEACHER.CANCEL' | translate }}</button>
             <button class="btn-primary" (click)="saveLesson()" [disabled]="saving()">
-              @if (saving()) { Saqlanmoqda... } @else { Saqlash }
+              @if (saving()) { {{ 'TEACHER.SAVING' | translate }}... } @else { {{ 'TEACHER.SAVE' | translate }} }
             </button>
           </div>
         </div>
@@ -499,6 +501,7 @@ export class LessonsPageComponent implements OnInit {
   private moduleService = inject(ModuleService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private tr = inject(TranslationService);
 
   moduleId = '';
   module = signal<Module | null>(null);
@@ -541,7 +544,7 @@ export class LessonsPageComponent implements OnInit {
         // Ochiq bo'lgan parentlarning childrenini qayta yuklaymiz
         this.expandedIds().forEach(id => this.loadChildren(id));
       },
-      error: () => { this.error.set('Darslarni yuklashda xatolik.'); this.loading.set(false); }
+      error: () => { this.error.set(this.tr.translate('TEACHER.LESSONS_LOAD_ERR')); this.loading.set(false); }
     });
   }
 
@@ -591,7 +594,7 @@ export class LessonsPageComponent implements OnInit {
           pending--;
           if (pending === 0) {
             this.reordering.set(false);
-            if (!hasError) this.showToast('Tartib saqlandi!');
+            if (!hasError) this.showToast(this.tr.translate('TEACHER.ORDER_SAVED'));
           }
         },
         error: () => {
@@ -599,7 +602,7 @@ export class LessonsPageComponent implements OnInit {
           hasError = true;
           if (pending === 0) {
             this.reordering.set(false);
-            this.showToast('Tartibni saqlashda xatolik!', true);
+            this.showToast(this.tr.translate('TEACHER.ORDER_SAVE_ERR'), true);
           }
         }
       });
@@ -620,7 +623,7 @@ export class LessonsPageComponent implements OnInit {
 
     this.lessonService.patch(lesson.id, { parent: prevLesson.id, module: lesson.module }).subscribe({
       next: () => {
-        this.showToast(`Stage sifatida ko'chirildi!`);
+        this.showToast(this.tr.translate('TEACHER.MOVED_TO_STAGE'));
         const expanded = new Set(this.expandedIds());
         expanded.add(prevLesson.id);
         this.expandedIds.set(expanded);
@@ -633,7 +636,7 @@ export class LessonsPageComponent implements OnInit {
         this.loadLessons();
       },
       error: (err) => {
-        const msg = err?.error ? JSON.stringify(err.error) : "Ko'chirishda xatolik!";
+        const msg = err?.error ? JSON.stringify(err.error) : this.tr.translate('TEACHER.MOVE_ERR');
         this.showToast(msg, true);
       }
     });
@@ -644,7 +647,7 @@ export class LessonsPageComponent implements OnInit {
     const parentId = child.parent!;
     this.lessonService.patch(child.id, { parent: null, module: child.module }).subscribe({
       next: () => {
-        this.showToast("Asosiy darslarga ko'chirildi!");
+        this.showToast(this.tr.translate('TEACHER.MOVED_TO_ROOT'));
         this.childrenMap.update(m => {
           const copy = { ...m };
           delete copy[parentId];
@@ -653,7 +656,7 @@ export class LessonsPageComponent implements OnInit {
         this.loadLessons();
       },
       error: (err) => {
-        const msg = err?.error ? JSON.stringify(err.error) : "Ko'chirishda xatolik!";
+        const msg = err?.error ? JSON.stringify(err.error) : this.tr.translate('TEACHER.MOVE_ERR');
         this.showToast(msg, true);
       }
     });
@@ -732,17 +735,17 @@ export class LessonsPageComponent implements OnInit {
 
     if (editing) {
       this.lessonService.update(editing.id, payload).subscribe({
-        next: () => { this.saving.set(false); this.closeModal(); this.showToast('Dars yangilandi!'); this.refreshAfterSave(editing.parent); },
-        error: () => { this.saving.set(false); this.showToast('Yangilashda xatolik!', true); }
+        next: () => { this.saving.set(false); this.closeModal(); this.showToast(this.tr.translate('TEACHER.LESSON_UPDATED')); this.refreshAfterSave(editing.parent); },
+        error: () => { this.saving.set(false); this.showToast(this.tr.translate('TEACHER.UPDATE_ERR'), true); }
       });
     } else {
       const parentId = this.parentIdForCreate();
       this.lessonService.create({ ...payload, module: this.moduleId, parent: parentId || null }).subscribe({
         next: () => {
-          this.saving.set(false); this.closeModal(); this.showToast('Dars yaratildi!');
+          this.saving.set(false); this.closeModal(); this.showToast(this.tr.translate('TEACHER.LESSON_CREATED'));
           if (parentId) this.loadChildren(parentId); else this.loadLessons();
         },
-        error: () => { this.saving.set(false); this.showToast('Yaratishda xatolik!', true); }
+        error: () => { this.saving.set(false); this.showToast(this.tr.translate('TEACHER.CREATE_ERR'), true); }
       });
     }
   }
@@ -752,10 +755,10 @@ export class LessonsPageComponent implements OnInit {
   }
 
   deleteLesson(lesson: Lesson) {
-    if (!confirm(`"${lesson.title}" darsini o'chirishni tasdiqlaysizmi?`)) return;
+    if (!confirm(this.tr.translate('TEACHER.CONFIRM_DELETE_LESSON').replace('{title}', lesson.title))) return;
     this.lessonService.delete(lesson.id).subscribe({
-      next: () => { this.showToast("Dars o'chirildi!"); this.refreshAfterSave(lesson.parent); if (!lesson.parent) this.loadLessons(); },
-      error: () => this.showToast("O'chirishda xatolik!", true)
+      next: () => { this.showToast(this.tr.translate('TEACHER.LESSON_DELETED')); this.refreshAfterSave(lesson.parent); if (!lesson.parent) this.loadLessons(); },
+      error: () => this.showToast(this.tr.translate('TEACHER.DELETE_ERR'), true)
     });
   }
 

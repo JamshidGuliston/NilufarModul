@@ -4,17 +4,19 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AuthService, Teacher } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-teacher-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   template: `
     <main class="main-content">
       <header class="page-header">
         <div>
-          <h1>Sozlamalar</h1>
-          <p>Profil va hisob ma'lumotlaringizni boshqaring</p>
+          <h1>{{ 'TEACHER.SETTINGS_TITLE' | translate }}</h1>
+          <p>{{ 'TEACHER.SETTINGS_SUBTITLE' | translate }}</p>
         </div>
       </header>
 
@@ -27,7 +29,7 @@ import { environment } from '../../../environments/environment';
       <div class="settings-grid">
         <!-- Profile Card -->
         <div class="card">
-          <h2 class="card-title">Profil ma'lumotlari</h2>
+          <h2 class="card-title">{{ 'TEACHER.PROFILE_INFO' | translate }}</h2>
 
           <div class="avatar-section">
             <div class="avatar">
@@ -38,17 +40,17 @@ import { environment } from '../../../environments/environment';
               }
             </div>
             <div>
-              <p class="avatar-hint">Avatar URL manzilini kiriting</p>
+              <p class="avatar-hint">{{ 'TEACHER.AVATAR_HINT' | translate }}</p>
             </div>
           </div>
 
           <div class="form-grid">
             <div class="field">
-              <label>To'liq ism</label>
-              <input type="text" [(ngModel)]="form.full_name" placeholder="Ism Familiya"/>
+              <label>{{ 'TEACHER.FULL_NAME' | translate }}</label>
+              <input type="text" [(ngModel)]="form.full_name" [placeholder]="'TEACHER.FULL_NAME_PLACEHOLDER' | translate"/>
             </div>
             <div class="field">
-              <label>Email</label>
+              <label>{{ 'TEACHER.EMAIL' | translate }}</label>
               <input type="email" [(ngModel)]="form.email" placeholder="email@example.com"/>
             </div>
             <div class="field full">
@@ -57,32 +59,32 @@ import { environment } from '../../../environments/environment';
             </div>
             <div class="field full">
               <label>Bio</label>
-              <textarea [(ngModel)]="form.bio" rows="3" placeholder="O'zingiz haqida..."></textarea>
+              <textarea [(ngModel)]="form.bio" rows="3" [placeholder]="'TEACHER.BIO_PLACEHOLDER' | translate"></textarea>
             </div>
             <div class="field full">
-              <label>Domen</label>
+              <label>{{ 'TEACHER.DOMAIN' | translate }}</label>
               <input type="url" [(ngModel)]="form.domain" placeholder="https://yoursite.uz"/>
             </div>
           </div>
 
           <div class="card-footer">
             <button class="btn-primary" (click)="saveProfile()" [disabled]="saving()">
-              @if (saving()) { Saqlanmoqda... } @else { Saqlash }
+              @if (saving()) { {{ 'TEACHER.SAVING' | translate }} } @else { {{ 'TEACHER.SAVE' | translate }} }
             </button>
           </div>
         </div>
 
         <!-- Password Card -->
         <div class="card">
-          <h2 class="card-title">Parolni o'zgartirish</h2>
+          <h2 class="card-title">{{ 'TEACHER.CHANGE_PASSWORD' | translate }}</h2>
           <div class="form-grid">
             <div class="field full">
-              <label>Yangi parol</label>
+              <label>{{ 'TEACHER.NEW_PASSWORD' | translate }}</label>
               <div class="input-wrap">
                 <input
                   [type]="showPwd() ? 'text' : 'password'"
                   [(ngModel)]="newPassword"
-                  placeholder="Yangi parol"
+                  [placeholder]="'TEACHER.NEW_PASSWORD' | translate"
                 />
                 <button type="button" class="eye-btn" (click)="showPwd.set(!showPwd())">
                   {{ showPwd() ? '🙈' : '👁️' }}
@@ -90,10 +92,10 @@ import { environment } from '../../../environments/environment';
               </div>
             </div>
           </div>
-          <p class="hint">Parol kamida 6 ta belgidan iborat bo'lishi kerak.</p>
+          <p class="hint">{{ 'TEACHER.PASSWORD_HINT' | translate }}</p>
           <div class="card-footer">
             <button class="btn-primary" (click)="changePassword()" [disabled]="changingPwd() || newPassword.length < 6">
-              @if (changingPwd()) { Saqlanmoqda... } @else { Parolni o'zgartirish }
+              @if (changingPwd()) { {{ 'TEACHER.SAVING' | translate }} } @else { {{ 'TEACHER.CHANGE_PASSWORD' | translate }} }
             </button>
           </div>
         </div>
@@ -101,19 +103,19 @@ import { environment } from '../../../environments/environment';
         <!-- Token Card -->
         <div class="card token-card">
           <h2 class="card-title">API Token</h2>
-          <p class="hint">Token barcha API so'rovlarda ishlatiladi. Yangilansa eski token ishlamay qoladi.</p>
+          <p class="hint">{{ 'TEACHER.TOKEN_HINT' | translate }}</p>
 
           <div class="token-display">
             <code>{{ showToken() ? (auth.token || '') : maskToken(auth.token || '') }}</code>
-            <button class="icon-btn" (click)="showToken.set(!showToken())" title="Ko'rsatish">
+            <button class="icon-btn" (click)="showToken.set(!showToken())" [title]="'TEACHER.SHOW' | translate">
               {{ showToken() ? '🙈' : '👁️' }}
             </button>
-            <button class="icon-btn" (click)="copyToken()" title="Nusxa olish">📋</button>
+            <button class="icon-btn" (click)="copyToken()" [title]="'TEACHER.COPY' | translate">📋</button>
           </div>
 
           <div class="card-footer">
             <button class="btn-danger" (click)="regenerateToken()" [disabled]="regenerating()">
-              @if (regenerating()) { Yangilanmoqda... } @else { Tokenni yangilash }
+              @if (regenerating()) { {{ 'TEACHER.REGENERATING' | translate }} } @else { {{ 'TEACHER.REGENERATE_TOKEN' | translate }} }
             </button>
           </div>
         </div>
@@ -345,6 +347,7 @@ import { environment } from '../../../environments/environment';
 export class TeacherSettingsComponent implements OnInit {
   auth = inject(AuthService);
   private http = inject(HttpClient);
+  private tr = inject(TranslationService);
 
   form = {
     full_name: '',
@@ -386,7 +389,7 @@ export class TeacherSettingsComponent implements OnInit {
   copyToken() {
     const t = this.auth.token;
     if (t) {
-      navigator.clipboard.writeText(t).then(() => this.showToast('Token nusxa olindi!'));
+      navigator.clipboard.writeText(t).then(() => this.showToast(this.tr.translate('TEACHER.TOKEN_COPIED')));
     }
   }
 
@@ -407,11 +410,11 @@ export class TeacherSettingsComponent implements OnInit {
         next: (res) => {
           this.auth.updateTeacherProfile(res);
           this.saving.set(false);
-          this.showToast('Profil muvaffaqiyatli saqlandi!');
+          this.showToast(this.tr.translate('TEACHER.PROFILE_SAVED'));
         },
         error: () => {
           this.saving.set(false);
-          this.showToast('Saqlashda xatolik yuz berdi.', true);
+          this.showToast(this.tr.translate('TEACHER.ERROR_SAVE'), true);
         }
       });
   }
@@ -429,17 +432,17 @@ export class TeacherSettingsComponent implements OnInit {
         next: () => {
           this.changingPwd.set(false);
           this.newPassword = '';
-          this.showToast('Parol muvaffaqiyatli o\'zgartirildi!');
+          this.showToast(this.tr.translate('TEACHER.PASSWORD_CHANGED'));
         },
         error: () => {
           this.changingPwd.set(false);
-          this.showToast('Parolni o\'zgartirishda xatolik.', true);
+          this.showToast(this.tr.translate('TEACHER.PASSWORD_CHANGE_ERR'), true);
         }
       });
   }
 
   regenerateToken() {
-    if (!confirm('Token yangilanadi. Eski token ishlamay qoladi. Davom etasizmi?')) return;
+    if (!confirm(this.tr.translate('TEACHER.TOKEN_WARN'))) return;
 
     this.regenerating.set(true);
     this.http
@@ -451,11 +454,11 @@ export class TeacherSettingsComponent implements OnInit {
         next: (res) => {
           this.auth.updateToken(res.api_token);
           this.regenerating.set(false);
-          this.showToast('Token muvaffaqiyatli yangilandi!');
+          this.showToast(this.tr.translate('TEACHER.TOKEN_REGENERATED'));
         },
         error: () => {
           this.regenerating.set(false);
-          this.showToast('Tokenni yangilashda xatolik.', true);
+          this.showToast(this.tr.translate('TEACHER.TOKEN_REGEN_ERR'), true);
         }
       });
   }

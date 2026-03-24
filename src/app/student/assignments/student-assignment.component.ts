@@ -5,7 +5,7 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { catchError, of, forkJoin, switchMap, from, concatMap, toArray, Observable, map } from 'rxjs';
+import { catchError, of, forkJoin, switchMap, from, concatMap, toArray, Observable, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { StudentAuthService } from '../../core/services/student-auth.service';
 import { DiscussionService } from '../../core/services/discussion.service';
@@ -62,7 +62,7 @@ interface BreadcrumbItem { label: string; url?: string; }
                 <p class="intro-desc" [innerHTML]="safe(assignment()!.description!)"></p>
               }
               <div class="intro-meta">
-                @if (assignment()!.total_points > 0 && showPointsFor(assignment()!.assignment_type?.name)) {
+                @if (assignment()!.total_points > 0 && showPointsFor(assignment()!.assignment_type.name)) {
                   <div class="meta-item"><span class="meta-label">{{ 'STUDENT.ASSIGNMENT.META_POINTS' | translate }}</span><span class="meta-val">{{ assignment()!.total_points }}</span></div>
                 }
                 @if (assignment()!.time_limit) {
@@ -74,6 +74,17 @@ interface BreadcrumbItem { label: string; url?: string; }
             </div>
           }
           @case ('doing') {
+            @if (aiGrading()) {
+              <div class="ai-grading-overlay">
+                <div class="ai-grading-card">
+                  <div class="spinner"></div>
+                  <h3 style="margin-top:16px;color:#fff;text-align:center;">AI tekshiruvidan o'tkazilmoqda...</h3>
+                  <p style="color:#cbd5e1;text-align:center;font-size:14px;max-width:300px;">
+                    Sizning javoblaringiz AI tomonidan ob'ektiv ravishda baholanmoqda, iltimos kuting.
+                  </p>
+                </div>
+              </div>
+            }
             <div class="doing-wrap">
               <div class="top-progress">
                 <div class="top-progress-fill" [style.width.%]="answeredPct()"></div>
@@ -196,6 +207,39 @@ interface BreadcrumbItem { label: string; url?: string; }
                               } @else { Tanishdim }
                             </button>
                           </div>
+                        </div>
+                      }
+                    } @else if (getTypeName(q, part) === 'self_evaluation') {
+                      @if (isFirstSelfEvalInPart(q, part)) {
+                        <div class="self-eval-combined-card">
+                          <table class="eval-table">
+                            <thead>
+                              <tr>
+                                <th style="width:40px">No</th>
+                                <th style="flex:1">Bayonot</th>
+                                @for (opt of getSelfEvalPartQuestions(part)[0]?.question_data?.options || []; track $index) {
+                                  <th>{{ opt }}</th>
+                                }
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @for (sq of getSelfEvalPartQuestions(part); track sq.id; let si = $index) {
+                                <tr>
+                                  <td>{{ si + 1 }}</td>
+                                  <td [innerHTML]="safe(sq.question_text)"></td>
+                                  @for (opt of sq.question_data?.options || []; track $index) {
+                                    <td style="text-align:center">
+                                      <input type="radio"
+                                        [name]="'se_part_'+sq.id"
+                                        [value]="opt"
+                                        [checked]="getSelfEvalAnswer(sq.id, 0) === opt"
+                                        (change)="onSelfEval(sq.id, 0, opt, 1)">
+                                    </td>
+                                  }
+                                </tr>
+                              }
+                            </tbody>
+                          </table>
                         </div>
                       }
                     } @else {
@@ -890,12 +934,12 @@ interface BreadcrumbItem { label: string; url?: string; }
           }
           @case ('submitted') {
             <div class="result-card">
-              @if (assignment()!.total_points > 0 && showPointsFor(assignment()!.assignment_type?.name)) {
+              @if (assignment()!.total_points > 0 && showPointsFor(assignment()!.assignment_type.name)) {
                 <div class="result-icon">{{ attempt()?.is_passed ? '🎉' : '📚' }}</div>
                 <h2>{{ attempt()?.is_passed ? ('STUDENT.ASSIGNMENT.RESULT_PASS' | translate) : ('STUDENT.ASSIGNMENT.RESULT_FAIL' | translate) }}</h2>
                 <div class="result-score">
-                  <span class="score-num">{{ attempt()!.score ?? 0 }}</span>
-                  <span class="score-max">/ {{ attempt()!.max_score }}</span>
+                  <span class="score-num">{{ attempt()?.score ?? 0 }}</span>
+                  <span class="score-max">/ {{ questionsMaxScore() }}</span>
                 </div>
               } @else {
                 <div class="result-icon">🎉</div>
@@ -1023,37 +1067,59 @@ interface BreadcrumbItem { label: string; url?: string; }
                             </tbody>
                           </table>
                         </div>
+                      } @else if (getTypeName(q, part) === 'project_responsibilities') {
+                        <div class="proj-resp-wrap" style="margin-top:10px">
+                          @for (field of q.question_data?.fields || []; track $index; let fi = $index) {
+                            <div class="proj-field">
+                              <label>{{ field.label }}</label>
+                              @if (field.type === 'text') {
+                                <div class="rv-answer-text" style="padding:6px 10px;background:#f5f5f5;border-radius:6px;min-height:32px;">
+                                  {{ reviewMeta(q.id)?.answer_data?.fields?.[fi]?.text || '—' }}
+                                </div>
+                              } @else {
+                                @for (item of projListItems(field); track $index; let li = $index) {
+                                  <div class="proj-list-row">
+                                    <span>•</span>
+                                    <div class="rv-answer-text" style="padding:4px 8px;background:#f5f5f5;border-radius:4px;flex:1;min-height:24px;">
+                                      {{ reviewMeta(q.id)?.answer_data?.fields?.[fi]?.list?.[li] || '—' }}
+                                    </div>
+                                  </div>
+                                }
+                              }
+                            </div>
+                          }
+                        </div>
                       } @else {
                         <div class="rv-answer-wrap">
                           <div class="rv-label">Sizning javobingiz:</div>
                           <div class="rv-answer-text">{{ reviewAnswerText(q, part) }}</div>
                         </div>
                       }
-                      @if (reviewMeta(q.id)?.feedback || reviewMeta(q.id)?.score_breakdown) {
+                      @if (reviewMeta(q.id)?.feedback || reviewMeta(q.id)?.answer_data?.ai_feedback || reviewMeta(q.id)?.score_breakdown || reviewMeta(q.id)?.answer_data?.ai_score_breakdown) {
                         <div class="ai-feedback-card">
                           <div class="ai-fb-header">🤖 AI Baholash</div>
-                          @if (getTypeName(q, part) === 'essay' && reviewMeta(q.id)?.score_breakdown) {
+                          @if (getTypeName(q, part) === 'essay' && (reviewMeta(q.id)?.score_breakdown || reviewMeta(q.id)?.answer_data?.ai_score_breakdown)) {
                             <div class="ai-breakdown">
                               <div class="aib-row">
                                 <span class="aib-label">Kirish</span>
-                                <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.intro ?? 0 }}/1</span>
+                                <span class="aib-score">{{ (reviewMeta(q.id)?.score_breakdown?.intro ?? reviewMeta(q.id)?.answer_data?.ai_score_breakdown?.intro) ?? 0 }}/1</span>
                               </div>
                               <div class="aib-row">
                                 <span class="aib-label">1-fikr</span>
-                                <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.body1 ?? 0 }}/1</span>
+                                <span class="aib-score">{{ (reviewMeta(q.id)?.score_breakdown?.body1 ?? reviewMeta(q.id)?.answer_data?.ai_score_breakdown?.body1) ?? 0 }}/1</span>
                               </div>
                               <div class="aib-row">
                                 <span class="aib-label">2-fikr</span>
-                                <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.body2 ?? 0 }}/1</span>
+                                <span class="aib-score">{{ (reviewMeta(q.id)?.score_breakdown?.body2 ?? reviewMeta(q.id)?.answer_data?.ai_score_breakdown?.body2) ?? 0 }}/1</span>
                               </div>
                               <div class="aib-row">
                                 <span class="aib-label">Xulosa</span>
-                                <span class="aib-score">{{ reviewMeta(q.id)!.score_breakdown.conclusion ?? 0 }}/1</span>
+                                <span class="aib-score">{{ (reviewMeta(q.id)?.score_breakdown?.conclusion ?? reviewMeta(q.id)?.answer_data?.ai_score_breakdown?.conclusion) ?? 0 }}/1</span>
                               </div>
                             </div>
                           }
-                          @if (reviewMeta(q.id)?.feedback) {
-                            <div class="ai-fb-text">{{ reviewMeta(q.id)!.feedback }}</div>
+                          @if (reviewMeta(q.id)?.feedback || reviewMeta(q.id)?.answer_data?.ai_feedback) {
+                            <div class="ai-fb-text">{{ reviewMeta(q.id)?.feedback || reviewMeta(q.id)?.answer_data?.ai_feedback }}</div>
                           }
                         </div>
                       }
@@ -1107,8 +1173,8 @@ interface BreadcrumbItem { label: string; url?: string; }
                         <span>Matching natijalari</span>
                         @if (attempt()) {
                           <span class="match-review-score">
-                            {{ attempt()!.score ?? 0 }} / {{ attempt()!.max_score }} ball
-                            ({{ attempt()!.percentage ?? 0 | number:'1.0-0' }}%)
+                            {{ attempt()?.score ?? 0 }} / {{ questionsMaxScore() }} ball
+                            ({{ attempt()?.percentage ?? 0 | number:'1.0-0' }}%)
                           </span>
                         }
                       </div>
@@ -1149,15 +1215,15 @@ interface BreadcrumbItem { label: string; url?: string; }
                   } @else {
                     @for (q of sortedQuestions(); track q.id; let qi = $index) {
                       @if (getTypeName(q, null) !== 'rubric_display' && getTypeName(q, null) !== 'self_evaluation' && q.points > 0) {
-                      <div class="review-card" [class.rv-correct]="reviewMeta(q.id)?.is_correct === true" [class.rv-wrong]="reviewMeta(q.id)?.is_correct === false">
+                      <div class="review-card" [class.rv-correct]="reviewMeta(q.id)?.is_correct === true || reviewMeta(q.id)?.answer_data?.ai_is_correct === true" [class.rv-wrong]="reviewMeta(q.id)?.is_correct === false || reviewMeta(q.id)?.answer_data?.ai_is_correct === false">
                         <div class="q-header">
-                          <span class="q-num" [class.done-num]="reviewMeta(q.id)?.is_correct === true" [class.wrong-num]="reviewMeta(q.id)?.is_correct === false">{{ qi + 1 }}</span>
+                          <span class="q-num" [class.done-num]="reviewMeta(q.id)?.is_correct === true || reviewMeta(q.id)?.answer_data?.ai_is_correct === true" [class.wrong-num]="reviewMeta(q.id)?.is_correct === false || reviewMeta(q.id)?.answer_data?.ai_is_correct === false">{{ qi + 1 }}</span>
                           <div class="q-text" [innerHTML]="safe(q.question_text)"></div>
                           @if (q.points > 0 && showPointsFor(getTypeName(q, null))) {
-                            <span class="q-pts">{{ reviewMeta(q.id)?.points_earned ?? 0 }}/{{ q.points }}</span>
+                            <span class="q-pts">{{ (reviewMeta(q.id)?.points_earned ?? reviewMeta(q.id)?.answer_data?.ai_points_earned) ?? 0 }}/{{ q.points }}</span>
                           }
-                          @if (reviewMeta(q.id)?.is_correct === true) { <span class="rv-badge rv-ok">✓ To'g'ri</span> }
-                          @else if (reviewMeta(q.id)?.is_correct === false) { <span class="rv-badge rv-err">✗ Noto'g'ri</span> }
+                          @if (reviewMeta(q.id)?.is_correct === true || reviewMeta(q.id)?.answer_data?.ai_is_correct === true) { <span class="rv-badge rv-ok">✓ To'g'ri</span> }
+                          @else if (reviewMeta(q.id)?.is_correct === false || reviewMeta(q.id)?.answer_data?.ai_is_correct === false) { <span class="rv-badge rv-err">✗ Noto'g'ri</span> }
                         </div>
                         @if (getTypeName(q, null) === 'multiple_choice') {
                           <div class="rv-options-list">
@@ -1243,6 +1309,28 @@ interface BreadcrumbItem { label: string; url?: string; }
                               </tbody>
                             </table>
                           </div>
+                        } @else if (getTypeName(q, null) === 'project_responsibilities') {
+                          <div class="proj-resp-wrap" style="margin-top:10px">
+                            @for (field of q.question_data?.fields || []; track $index; let fi = $index) {
+                              <div class="proj-field">
+                                <label>{{ field.label }}</label>
+                                @if (field.type === 'text') {
+                                  <div class="rv-answer-text" style="padding:6px 10px;background:#f5f5f5;border-radius:6px;min-height:32px;">
+                                    {{ reviewMeta(q.id)?.answer_data?.fields?.[fi]?.text || '—' }}
+                                  </div>
+                                } @else {
+                                  @for (item of projListItems(field); track $index; let li = $index) {
+                                    <div class="proj-list-row">
+                                      <span>•</span>
+                                      <div class="rv-answer-text" style="padding:4px 8px;background:#f5f5f5;border-radius:4px;flex:1;min-height:24px;">
+                                        {{ reviewMeta(q.id)?.answer_data?.fields?.[fi]?.list?.[li] || '—' }}
+                                      </div>
+                                    </div>
+                                  }
+                                }
+                              </div>
+                            }
+                          </div>
                         } @else {
                           <div class="rv-answer-wrap">
                             <div class="rv-label">Sizning javobingiz:</div>
@@ -1315,6 +1403,10 @@ interface BreadcrumbItem { label: string; url?: string; }
     .loading { display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px;gap:16px;color:#64748b; }
     .spinner { width:40px;height:40px;border:3px solid #e2e8f0;border-top-color:#6366f1;border-radius:50%;animation:spin 0.8s linear infinite; }
     @keyframes spin { to{transform:rotate(360deg)} }
+    /* AI Grading Overlay */
+    .ai-grading-overlay { position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(15,23,42,0.7);backdrop-filter:blur(4px);z-index:9999;display:flex;align-items:center;justify-content:center;animation:fadeIn 0.3s ease; }
+    .ai-grading-card { background:linear-gradient(135deg,#4f46e5,#7c3aed);padding:40px;border-radius:24px;box-shadow:0 20px 40px rgba(0,0,0,0.2);display:flex;flex-direction:column;align-items:center;max-width:400px; }
+    @keyframes fadeIn { from{opacity:0} to{opacity:1} }
     /* Intro */
     .intro-card { max-width:560px;margin:0 auto;background:white;border-radius:20px;padding:40px;text-align:center; }
     .intro-icon { font-size:56px;margin-bottom:16px; }
@@ -1849,6 +1941,16 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
 
   allParts = computed(() => [...(this.assignment()?.parts || [])].sort((a, b) => a.order_index - b.order_index));
   sortedQuestions = computed(() => [...(this.assignment()?.questions || [])].sort((a, b) => a.order_index - b.order_index));
+
+  /** Savol pointslaridan hisoblangan max ball */
+  questionsMaxScore = computed(() => {
+    const a = this.assignment();
+    if (!a) return 0;
+    const allQ = [...a.parts.flatMap(p => p.questions), ...a.questions];
+    const sum = allQ.reduce((s, q) => s + (q.points || 0), 0);
+    return sum > 0 ? sum : (a.total_points || 0);
+  });
+
   totalQuestions = computed(() => {
     const a = this.assignment();
     if (!a) return 0;
@@ -1869,6 +1971,14 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
 
   isFirstRubric(q: Question, part: AssignmentPartDetail): boolean {
     return this.getRubricQuestions(part)[0]?.id === q.id;
+  }
+
+  getSelfEvalPartQuestions(part: AssignmentPartDetail): Question[] {
+    return this.sortedPartQuestions(part).filter(q => this.getTypeName(q, part) === 'self_evaluation');
+  }
+
+  isFirstSelfEvalInPart(q: Question, part: AssignmentPartDetail): boolean {
+    return this.getSelfEvalPartQuestions(part)[0]?.id === q.id;
   }
 
   markAllRubricsRead(part: AssignmentPartDetail): void {
@@ -2379,10 +2489,15 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     const a = this.assignment()!;
     const studentId = this.auth.student()?.id;
 
+    // max_score ni savol ballari yig'indisidan hisoblash
+    const allQ = [...a.parts.flatMap((p: any) => p.questions), ...a.questions];
+    const calcMax = allQ.reduce((s: number, q: any) => s + (q.points || 0), 0);
+    const max_score = calcMax > 0 ? calcMax : a.total_points;
+
     this.http.post<AssignmentAttempt>(`${environment.apiUrl}/attempts/`, {
       student: studentId,
       assignment: a.id,
-      max_score: a.total_points,
+      max_score,
     }).subscribe({
       next: (attempt) => {
         this.attempt.set(attempt);
@@ -2452,6 +2567,9 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     const attempt = this.attempt();
     if (!attempt || this.submitting() || this.aiGrading()) return;
 
+    this.saveDebounces.forEach(t => clearTimeout(t));
+    this.saveDebounces.clear();
+
     const aiQuestions = this.collectAiQuestions();
 
     if (aiQuestions.length === 0) {
@@ -2480,6 +2598,18 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     this.http.post<AssignmentAttempt>(`${environment.apiUrl}/attempts/${attempt.id}/submit/`, {}).subscribe({
       next: (result) => {
         clearInterval(this.timerInterval);
+        // If backend score=0 but we have local AI grades, patch for display
+        if ((result.score === 0 || result.score === null) && result.max_score > 0) {
+          let aiTotal = 0;
+          this.answersMap.forEach((data) => {
+            if (data['ai_points_earned'] != null) aiTotal += data['ai_points_earned'];
+          });
+          if (aiTotal > 0) {
+            const pct = Math.round(aiTotal / result.max_score * 100);
+            result = { ...result, score: aiTotal, percentage: pct, is_passed: pct >= 60 };
+            console.log('[Submit] Backend score was 0, patched locally to', aiTotal);
+          }
+        }
         this.attempt.set(result);
         this.phase.set('submitted');
         this.submitting.set(false);
@@ -2497,7 +2627,7 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
     const result: { q: Question; part: AssignmentPartDetail | null }[] = [];
 
     for (const part of a.parts) {
-      const graderType = part.assignment_type_detail?.grader_type ?? a.assignment_type.grader_type;
+      const graderType = String(part.assignment_type_detail?.grader_type ?? a.assignment_type.grader_type).toLowerCase();
       if (graderType !== 'ai') continue;
       for (const q of part.questions) {
         const typeName = this.getTypeName(q, part);
@@ -2507,7 +2637,7 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
       }
     }
 
-    const globalGraderType = a.assignment_type.grader_type;
+    const globalGraderType = String(a.assignment_type.grader_type).toLowerCase();
     if (globalGraderType === 'ai') {
       for (const q of a.questions) {
         const typeName = this.getTypeName(q, null);
@@ -2522,42 +2652,67 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
 
   private gradeOneQuestion(attemptId: string, q: Question, part: AssignmentPartDetail | null): Observable<void> {
     const typeName = this.getTypeName(q, part);
-    const answerData = this.answersMap.get(q.id);
+    const answerData = this.answersMap.get(q.id) || {};
     const text: string = answerData?.text || '';
     if (!text.trim()) return of(undefined as void);
+
+    // q.points = 0 bo'lsa, assignment.total_points dan fallback hisoblash
+    const a = this.assignment()!;
+    const allQ = [...a.parts.flatMap((p: any) => p.questions), ...a.questions];
+    const totalQPoints = allQ.reduce((s: number, qq: any) => s + (qq.points || 0), 0);
+    const qPoints = q.points > 0 ? q.points
+      : totalQPoints === 0 ? Math.round(a.total_points / Math.max(allQ.length, 1))
+      : 0;
 
     const grade$: Observable<{ points_earned: number; score_breakdown: any; feedback: string }> =
       typeName === 'essay'
         ? this.gemini.gradeEssay(q.question_text, text).pipe(
-          map(g => ({
-            points_earned: Math.round((g.total / 4) * q.points),
-            score_breakdown: {
-              intro: g.intro, body1: g.body1,
-              body2: g.body2, conclusion: g.conclusion
-            },
-            feedback: g.feedback
-          }))
+          map(g => {
+            const sum = (g.intro || 0) + (g.body1 || 0) + (g.body2 || 0) + (g.conclusion || 0);
+            const ratio = (g.total ?? sum) / 4;
+            return {
+              points_earned: Math.round(ratio * qPoints),
+              score_breakdown: {
+                intro: g.intro || 0, body1: g.body1 || 0,
+                body2: g.body2 || 0, conclusion: g.conclusion || 0
+              },
+              feedback: g.feedback || ''
+            };
+          })
         )
         : this.gemini.gradeShortAnswer(q.question_text, text, q.correct_answer).pipe(
           map(g => ({
-            points_earned: Math.round(g.score * q.points),
-            score_breakdown: { score: g.score },
-            feedback: g.feedback
+            points_earned: Math.round((g.score || 0) * qPoints),
+            score_breakdown: { score: g.score || 0 },
+            feedback: g.feedback || ''
           }))
         );
 
     return grade$.pipe(
       switchMap(result => {
         console.log(`[AI Grade] q=${q.id} type=${typeName}`, result);
+
+        // Save grading fields into answer_data to bypass potential backend read-only limits
+        const newAnswerData = {
+          ...answerData,
+          ai_points_earned: result.points_earned,
+          ai_score_breakdown: result.score_breakdown,
+          ai_feedback: result.feedback,
+          ai_is_correct: result.points_earned >= (qPoints || 1)
+        };
+        this.answersMap.set(q.id, newAnswerData);
+
         return this.http.post<any>(`${environment.apiUrl}/answers/`, {
           attempt: attemptId,
           question: q.id,
-          answer_data: answerData,
-          is_correct: result.points_earned >= q.points,
+          answer_data: newAnswerData,
+          is_correct: result.points_earned >= (qPoints || 1),
           points_earned: result.points_earned,
           score_breakdown: result.score_breakdown,
           feedback: result.feedback,
-        }).pipe(catchError(err => { console.error('[AI Grade] save xatosi:', err); return of(null); }));
+        }).pipe(
+          tap(resp => console.log('[AI Grade] backend save response:', JSON.stringify({ points_earned: resp?.points_earned, is_correct: resp?.is_correct, score_breakdown: resp?.score_breakdown }))),
+          catchError(err => { console.error('[AI Grade] save xatosi:', err); return of(null); }));
       }),
       map(() => undefined as void),
       catchError(err => { console.error('[AI Grade] xatolik:', err); return of(undefined as void); })
@@ -2574,7 +2729,24 @@ export class StudentAssignmentComponent implements OnInit, OnDestroy {
       .subscribe(data => {
         const list: QuestionAnswer[] = Array.isArray(data) ? data : (data?.results || []);
         this.reviewMap.clear();
-        list.forEach(a => this.reviewMap.set(a.question, a));
+        list.forEach(a => {
+          // Merge local AI backup data in case backend didn't save it correctly
+          const local = this.answersMap.get(a.question) || {};
+          const merged: QuestionAnswer = { ...a };
+          if (!merged.score_breakdown && local['ai_score_breakdown']) {
+            merged.score_breakdown = local['ai_score_breakdown'];
+          }
+          if (!merged.points_earned && local['ai_points_earned']) {
+            merged.points_earned = local['ai_points_earned'];
+          }
+          if (!merged.feedback && local['ai_feedback']) {
+            merged.feedback = local['ai_feedback'];
+          }
+          if (merged.is_correct === null && local['ai_is_correct'] !== undefined) {
+            merged.is_correct = local['ai_is_correct'];
+          }
+          this.reviewMap.set(a.question, merged);
+        });
         this.reviewLoading.set(false);
         this.phase.set('review');
       });

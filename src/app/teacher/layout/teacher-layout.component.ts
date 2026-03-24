@@ -2,11 +2,13 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-teacher-layout',
   standalone: true,
-  imports: [CommonModule, RouterModule, RouterOutlet],
+  imports: [CommonModule, RouterModule, RouterOutlet, TranslatePipe],
   template: `
     <div class="shell">
       <aside class="sidebar">
@@ -17,33 +19,36 @@ import { AuthService } from '../../core/services/auth.service';
             <circle cx="33" cy="28" r="5" fill="#10b981"/>
           </svg>
           <div class="brand">
-            <span class="brand-name">LinguaSkill</span>
-            <span class="brand-sub">Teacher Panel</span>
+            <span class="brand-name">{{ 'TEACHER.BRAND_NAME' | translate }}</span>
+            <span class="brand-sub">{{ 'TEACHER.BRAND_SUB' | translate }}</span>
           </div>
         </div>
 
         <nav class="nav">
           <a routerLink="/teacher/overview" routerLinkActive="active" class="nav-link">
-            <span class="icon">📊</span> Umumiy ko'rinish
+            <span class="icon">📊</span> {{ 'TEACHER.NAV.OVERVIEW' | translate }}
           </a>
           <a routerLink="/teacher/dashboard" routerLinkActive="active" class="nav-link">
-            <span class="icon">📚</span> Modullar
+            <span class="icon">📚</span> {{ 'TEACHER.NAV.MODULES' | translate }}
           </a>
           <a routerLink="/teacher/students" routerLinkActive="active" class="nav-link">
-            <span class="icon">👥</span> O'quvchilar
+            <span class="icon">👥</span> {{ 'TEACHER.NAV.STUDENTS' | translate }}
+          </a>
+          <a routerLink="/teacher/reports" routerLinkActive="active" class="nav-link">
+            <span class="icon">📋</span> {{ 'TEACHER.NAV.REPORTS' | translate }}
           </a>
           <a routerLink="/teacher/settings" routerLinkActive="active" class="nav-link">
-            <span class="icon">⚙️</span> Sozlamalar
+            <span class="icon">⚙️</span> {{ 'TEACHER.NAV.SETTINGS' | translate }}
           </a>
         </nav>
 
         <div class="user-block">
           <div class="avatar">{{ initials() }}</div>
           <div class="user-info">
-            <span class="user-name">{{ auth.teacher()?.full_name || 'Teacher' }}</span>
+            <span class="user-name">{{ auth.teacher()?.full_name || ('TEACHER.DEFAULT_NAME' | translate) }}</span>
             <span class="user-email">{{ auth.teacher()?.email }}</span>
           </div>
-          <button class="logout" (click)="auth.logout()" title="Chiqish">
+          <button class="logout" (click)="auth.logout()" [title]="'TEACHER.LOGOUT' | translate">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
               <polyline points="16 17 21 12 16 7"/>
@@ -112,6 +117,7 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class TeacherLayoutComponent {
   auth = inject(AuthService);
+  tr = inject(TranslationService);
 
   initials() {
     const name = this.auth.teacher()?.full_name || 'T';
